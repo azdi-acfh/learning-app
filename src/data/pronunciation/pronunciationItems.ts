@@ -1,0 +1,796 @@
+import type {
+  PronunciationSoundPair,
+  PronunciationWordFocus,
+} from "@/types/learning";
+import {
+  EXTRA_PRONUNCIATION_SOUND_PAIRS,
+  EXTRA_PRONUNCIATION_WORD_FOCUS,
+} from "@/data/pronunciation/pronunciationExpansion";
+
+const BASE_PRONUNCIATION_SOUND_PAIRS: PronunciationSoundPair[] = [
+  // 1. Vokal pendek vs panjang
+  {
+    id: "pair-ship-sheep",
+    title: "Vokal Pendek /ɪ/ vs Panjang /iː/: 'ship' vs 'sheep'",
+    level: "Pre-A1",
+    focusNote:
+      "Panjang-pendek bunyi 'i' dalam bahasa Inggris dapat mengubah arti kata sepenuhnya.",
+    firstWord: {
+      word: "ship",
+      phoneticHint: "ship (pendek, cepat)",
+      meaning: "kapal",
+      example: "Look at that big ship.",
+    },
+    secondWord: {
+      word: "sheep",
+      phoneticHint: "shiip (panjang, senyum ringan)",
+      meaning: "domba",
+      example: "The white sheep is eating grass.",
+    },
+  },
+  {
+    id: "pair-live-leave",
+    title: "Vokal /ɪ/ vs /iː/: 'live' vs 'leave'",
+    level: "Pre-A1",
+    focusNote:
+      "'Live' (tinggal) diucapkan singkat, sedangkan 'leave' (berangkat/meninggalkan) dipanjangkan.",
+    firstWord: {
+      word: "live",
+      phoneticHint: "liv (pendek)",
+      meaning: "tinggal",
+      example: "I live in Bandung.",
+    },
+    secondWord: {
+      word: "leave",
+      phoneticHint: "liiv (panjang)",
+      meaning: "berangkat / meninggalkan",
+      example: "We leave at seven o'clock.",
+    },
+  },
+  {
+    id: "pair-sit-seat",
+    title: "Vokal /ɪ/ vs /iː/: 'sit' vs 'seat'",
+    level: "Pre-A1",
+    focusNote:
+      "Sering tertukar saat mempersilakan duduk ('Please take a seat' vs 'Please sit down').",
+    firstWord: {
+      word: "sit",
+      phoneticHint: "sit (pendek)",
+      meaning: "duduk (kata kerja)",
+      example: "Please sit near the window.",
+    },
+    secondWord: {
+      word: "seat",
+      phoneticHint: "siit (panjang)",
+      meaning: "tempat duduk (kata benda)",
+      example: "Is this seat available?",
+    },
+  },
+  {
+    id: "pair-full-fool",
+    title: "Vokal /ʊ/ vs /uː/: 'full' vs 'fool'",
+    level: "A1",
+    focusNote:
+      "Bibir untuk 'full' lebih santai dan singkat, sedangkan 'fool' membulat rapat dan lebih panjang.",
+    firstWord: {
+      word: "full",
+      phoneticHint: "ful (pendek, santai)",
+      meaning: "penuh / kenyang",
+      example: "The bottle is full of water.",
+    },
+    secondWord: {
+      word: "fool",
+      phoneticHint: "fuul (panjang, bibir bulat)",
+      meaning: "orang bodoh / menipu",
+      example: "Do not let fear fool you.",
+    },
+  },
+  {
+    id: "pair-pull-pool",
+    title: "Vokal /ʊ/ vs /uː/: 'pull' vs 'pool'",
+    level: "A1",
+    focusNote:
+      "Latih perbedaan bunyi 'u' pendek pada 'pull' (tarik) dan 'u' panjang pada 'pool' (kolam).",
+    firstWord: {
+      word: "pull",
+      phoneticHint: "pul (pendek)",
+      meaning: "menarik",
+      example: "Pull the door to open it.",
+    },
+    secondWord: {
+      word: "pool",
+      phoneticHint: "puul (panjang)",
+      meaning: "kolam renang",
+      example: "They swim in the pool every Sunday.",
+    },
+  },
+  {
+    id: "pair-work-walk",
+    title: "Vokal /ɜː/ vs /ɔː/: 'work' vs 'walk'",
+    level: "A2",
+    focusNote:
+      "Salah satu pasangan paling sering tertukar! 'Work' memakai bunyi 'er' tengah, sedangkan 'walk' berbunyi 'wo-k' (huruf 'l' tidak dibaca).",
+    firstWord: {
+      word: "work",
+      phoneticHint: "werk",
+      meaning: "bekerja",
+      example: "I work from Monday to Friday.",
+    },
+    secondWord: {
+      word: "walk",
+      phoneticHint: "wok (tanpa bunyi 'l')",
+      meaning: "berjalan kaki",
+      example: "I walk to the park every morning.",
+    },
+  },
+
+  // 2. Vokal /æ/ vs /e/ vs /ʌ/
+  {
+    id: "pair-bad-bed",
+    title: "Vokal /æ/ vs /e/: 'bad' vs 'bed'",
+    level: "Pre-A1",
+    focusNote:
+      "'Bad' membuka rahang lebih lebar dibanding 'bed' yang lebih datar seperti 'e' pada 'bebek'.",
+    firstWord: {
+      word: "bad",
+      phoneticHint: "baed (rahang terbuka)",
+      meaning: "buruk",
+      example: "Today is not a bad day.",
+    },
+    secondWord: {
+      word: "bed",
+      phoneticHint: "bed (pendek, santai)",
+      meaning: "tempat tidur",
+      example: "I go to bed at ten.",
+    },
+  },
+  {
+    id: "pair-man-men",
+    title: "Vokal /æ/ vs /e/: 'man' vs 'men'",
+    level: "A1",
+    focusNote:
+      "Perbedaan bunyi vokal membedakan tunggal ('man') dan jamak ('men').",
+    firstWord: {
+      word: "man",
+      phoneticHint: "maen (tunggal)",
+      meaning: "satu pria",
+      example: "That man is our teacher.",
+    },
+    secondWord: {
+      word: "men",
+      phoneticHint: "men (jamak)",
+      meaning: "para pria",
+      example: "Two men are waiting outside.",
+    },
+  },
+  {
+    id: "pair-cap-cup",
+    title: "Vokal /æ/ vs /ʌ/: 'cap' vs 'cup'",
+    level: "A1",
+    focusNote:
+      "'Cap' membuka mulut ke samping dan bawah, sedangkan 'cup' diucapkan singkat di tengah mulut seperti 'a' lembut.",
+    firstWord: {
+      word: "cap",
+      phoneticHint: "kaep",
+      meaning: "topi / tutup botol",
+      example: "He wears a blue cap.",
+    },
+    secondWord: {
+      word: "cup",
+      phoneticHint: "kap",
+      meaning: "cangkir",
+      example: "Would you like a cup of tea?",
+    },
+  },
+  {
+    id: "pair-cat-cut",
+    title: "Vokal /æ/ vs /ʌ/: 'cat' vs 'cut'",
+    level: "A1",
+    focusNote:
+      "Jangan samakan keduanya sebagai 'kat'. Buka rahang lebih jelas untuk 'cat'.",
+    firstWord: {
+      word: "cat",
+      phoneticHint: "kaet",
+      meaning: "kucing",
+      example: "The cat is sleeping on the sofa.",
+    },
+    secondWord: {
+      word: "cut",
+      phoneticHint: "kat",
+      meaning: "memotong",
+      example: "Never cut corners on quality.",
+    },
+  },
+
+  // 3. Konsonan f/v, b/v, p/b, th, s/z, ch/sh, l/r
+  {
+    id: "pair-fan-van",
+    title: "Konsonan /f/ vs /v/: 'fan' vs 'van'",
+    level: "A1",
+    focusNote:
+      "Gigi atas menyentuh bibir bawah pada keduanya. Untuk 'v', tenggorokan wajib ikut bergetar.",
+    firstWord: {
+      word: "fan",
+      phoneticHint: "faen (udara saja)",
+      meaning: "kipas / penggemar",
+      example: "Please turn on the fan.",
+    },
+    secondWord: {
+      word: "van",
+      phoneticHint: "vaen (bergetar)",
+      meaning: "mobil van",
+      example: "They drive a blue van.",
+    },
+  },
+  {
+    id: "pair-berry-very",
+    title: "Konsonan /b/ vs /v/: 'berry' vs 'very'",
+    level: "A2",
+    focusNote:
+      "'b' memakai kedua bibir menutup rapat, sedangkan 'v' memakai gigi atas menyentuh bibir bawah sambil bergetar.",
+    firstWord: {
+      word: "berry",
+      phoneticHint: "be-ri (dua bibir)",
+      meaning: "buah beri",
+      example: "This berry tastes sweet.",
+    },
+    secondWord: {
+      word: "very",
+      phoneticHint: "ve-ri (gigi atas + bibir bawah)",
+      meaning: "sangat",
+      example: "Thank you very much.",
+    },
+  },
+  {
+    id: "pair-pack-back",
+    title: "Letupan /p/ vs /b/: 'pack' vs 'back'",
+    level: "A1",
+    focusNote:
+      "Huruf 'p' di awal kata bahasa Inggris memiliki hembusan udara jelas (aspirasi), berbeda dengan 'b' yang bergetar.",
+    firstWord: {
+      word: "pack",
+      phoneticHint: "p-haek (ada hembusan udara)",
+      meaning: "mengemas",
+      example: "I need to pack my luggage.",
+    },
+    secondWord: {
+      word: "back",
+      phoneticHint: "baek (tanpa hembusan, bergetar)",
+      meaning: "kembali / punggung",
+      example: "Welcome back to the class.",
+    },
+  },
+  {
+    id: "pair-tree-three",
+    title: "Konsonan /t/ vs /θ/ ('th'): 'tree' vs 'three'",
+    level: "A1",
+    focusNote:
+      "Banyak pembelajar mengucapkan 'three' seperti 'tree'. Untuk 'th', julurkan sedikit ujung lidah di antara gigi atas dan bawah.",
+    firstWord: {
+      word: "tree",
+      phoneticHint: "trii (lidah di belakang gigi)",
+      meaning: "pohon",
+      example: "They sat near the big tree.",
+    },
+    secondWord: {
+      word: "three",
+      phoneticHint: "thrii (ujung lidah di antara gigi)",
+      meaning: "tiga",
+      example: "I study three new idioms today.",
+    },
+  },
+  {
+    id: "pair-day-they",
+    title: "Konsonan /d/ vs /ð/ ('th' bergetar): 'day' vs 'they'",
+    level: "A1",
+    focusNote:
+      "Kata 'they', 'this', dan 'that' menggunakan bunyi 'th' bergetar (ujung lidah di antara gigi), bukan 'd' keras.",
+    firstWord: {
+      word: "day",
+      phoneticHint: "dei",
+      meaning: "hari",
+      example: "Have a great day!",
+    },
+    secondWord: {
+      word: "they",
+      phoneticHint: "dhei (ujung lidah di antara gigi)",
+      meaning: "mereka",
+      example: "They practice English together.",
+    },
+  },
+  {
+    id: "pair-think-thank",
+    title: "Bunyi 'th' /θ/: 'think' vs 'thank'",
+    level: "A1",
+    focusNote:
+      "Latih posisi ujung lidah yang sama untuk 'th' sambil membedakan vokal /ɪ/ ('think') dan /æ/ ('thank').",
+    firstWord: {
+      word: "think",
+      phoneticHint: "thingk",
+      meaning: "berpikir",
+      example: "I think this pattern is clear.",
+    },
+    secondWord: {
+      word: "thank",
+      phoneticHint: "thaengk",
+      meaning: "berterima kasih",
+      example: "I want to thank you for your help.",
+    },
+  },
+  {
+    id: "pair-cheap-sheep",
+    title: "Konsonan /tʃ/ ('ch') vs /ʃ/ ('sh'): 'cheap' vs 'sheep'",
+    level: "A2",
+    focusNote:
+      "'ch' dimulai dengan letupan singkat ('c' tegas), sedangkan 'sh' mengalir lembut seperti saat meminta orang tenang ('sssh').",
+    firstWord: {
+      word: "cheap",
+      phoneticHint: "ciip (tegas di awal)",
+      meaning: "murah",
+      example: "The local bus ticket is cheap.",
+    },
+    secondWord: {
+      word: "sheep",
+      phoneticHint: "syiip (desis halus)",
+      meaning: "domba",
+      example: "We saw sheep on the green hill.",
+    },
+  },
+  {
+    id: "pair-rice-rise",
+    title: "Akhir /s/ vs /z/: 'rice' vs 'rise'",
+    level: "A2",
+    focusNote:
+      "Bunyi akhir 's' pada 'rice' tanpa getar, sedangkan 'rise' berakhir dengan bunyi 'z' yang bergetar dan memanjangkan vokal sebelumnya.",
+    firstWord: {
+      word: "rice",
+      phoneticHint: "rais (akhir 's' tajam)",
+      meaning: "nasi / beras",
+      example: "I eat rice and eggs for breakfast.",
+    },
+    secondWord: {
+      word: "rise",
+      phoneticHint: "raiz (akhir 'z' bergetar)",
+      meaning: "terbit / naik",
+      example: "Prices may rise next year.",
+    },
+  },
+  {
+    id: "pair-glass-grass",
+    title: "Konsonan /l/ vs /r/: 'glass' vs 'grass'",
+    level: "A2",
+    focusNote:
+      "Untuk 'l', ujung lidah menempel di langit-langit belakang gigi atas. Untuk 'r' bahasa Inggris, lidah sedikit melengkung ke belakang tanpa menyentuh langit-langit.",
+    firstWord: {
+      word: "glass",
+      phoneticHint: "glas (lidah sentuh atas)",
+      meaning: "gelas / kaca",
+      example: "Drink a glass of water.",
+    },
+    secondWord: {
+      word: "grass",
+      phoneticHint: "gras (lidah tidak menyentuh)",
+      meaning: "rumput",
+      example: "The park grass looks fresh.",
+    },
+  },
+
+  // 4. Ejaan mengecoh, homonim, & bunyi lanjutan
+  {
+    id: "pair-quiet-quite",
+    title: "Mirip Ejaan: 'quiet' vs 'quite'",
+    level: "A2",
+    focusNote:
+      "'Quiet' memiliki dua suku kata (KWAI-et), sedangkan 'quite' hanya satu suku kata (kwait).",
+    firstWord: {
+      word: "quiet",
+      phoneticHint: "KWAI-et (2 suku kata)",
+      meaning: "tenang / sepi",
+      example: "The library is very quiet.",
+    },
+    secondWord: {
+      word: "quite",
+      phoneticHint: "kwait (1 suku kata)",
+      meaning: "cukup / lumayan",
+      example: "This exercise is quite easy.",
+    },
+  },
+  {
+    id: "pair-loose-lose",
+    title: "Ejaan Mirip /s/ vs /z/: 'loose' vs 'lose'",
+    level: "B1",
+    focusNote:
+      "'Loose' (longgar) berakhiran bunyi 's', sementara 'lose' (kalah/kehilangan) berakhiran bunyi 'z'.",
+    firstWord: {
+      word: "loose",
+      phoneticHint: "luus (akhir 's')",
+      meaning: "longgar",
+      example: "This shirt feels a bit loose.",
+    },
+    secondWord: {
+      word: "lose",
+      phoneticHint: "luuz (akhir 'z')",
+      meaning: "kehilangan / kalah",
+      example: "Do not lose your focus.",
+    },
+  },
+  {
+    id: "pair-desert-dessert",
+    title: "Tekanan Berbeda: 'desert' vs 'dessert'",
+    level: "B1",
+    focusNote:
+      "Hanya berbeda satu huruf 's', namun tekanan suku katanya berpindah dan mengubah arti jauh.",
+    firstWord: {
+      word: "desert",
+      phoneticHint: "DE-zert (tekan di awal)",
+      meaning: "gurun pasir",
+      example: "Camels live in the desert.",
+    },
+    secondWord: {
+      word: "dessert",
+      phoneticHint: "di-ZERT (tekan di akhir)",
+      meaning: "makanan penutup",
+      example: "We ordered cake for dessert.",
+    },
+  },
+  {
+    id: "pair-though-through",
+    title: "Akhiran '-ough': 'though' vs 'through'",
+    level: "B2",
+    focusNote:
+      "Ejaan '-ough' dalam bahasa Inggris dibaca berbeda-beda; dengarkan kontras vokal akhirnya.",
+    firstWord: {
+      word: "though",
+      phoneticHint: "dhou (seperti 'o')",
+      meaning: "walaupun / namun",
+      example: "I tried, though it was difficult.",
+    },
+    secondWord: {
+      word: "through",
+      phoneticHint: "thruu (seperti 'u' panjang)",
+      meaning: "melalui / melewati",
+      example: "We walked through the park.",
+    },
+  },
+  {
+    id: "pair-affect-effect",
+    title: "Vokal Awal: 'affect' vs 'effect'",
+    level: "C1",
+    focusNote:
+      "'Affect' (kata kerja) diawali bunyi schwa ringan /ə/, sedangkan 'effect' (kata benda) sering diawali bunyi /ɪ/ yang lebih jelas.",
+    firstWord: {
+      word: "affect",
+      phoneticHint: "e-FEKT (kata kerja)",
+      meaning: "memengaruhi",
+      example: "Daily habits strongly affect retention.",
+    },
+    secondWord: {
+      word: "effect",
+      phoneticHint: "i-FEKT (kata benda)",
+      meaning: "efek / dampak",
+      example: "Consistent reading has a profound effect.",
+    },
+  },
+];
+
+const BASE_PRONUNCIATION_WORD_FOCUS: PronunciationWordFocus[] = [
+  // Halaman 1: Dasar 2-3 suku kata
+  {
+    id: "stress-morning",
+    word: "morning",
+    syllables: "mor • ning",
+    stressPattern: "MOR-ning",
+    syllableCount: 2,
+    meaning: "pagi",
+    level: "Pre-A1",
+    tip: "Tekankan suku kata pertama ('MOR') lebih kuat dan jelas.",
+  },
+  {
+    id: "stress-today",
+    word: "today",
+    syllables: "to • day",
+    stressPattern: "to-DAY",
+    syllableCount: 2,
+    meaning: "hari ini",
+    level: "Pre-A1",
+    tip: "Tekanan utama berada di suku kata kedua ('DAY').",
+  },
+  {
+    id: "stress-english",
+    word: "English",
+    syllables: "Eng • lish",
+    stressPattern: "ENG-lish",
+    syllableCount: 2,
+    meaning: "bahasa Inggris",
+    level: "Pre-A1",
+    tip: "Ucapkan 'ENG' lebih tegas, diikuti 'lish' yang lebih ringan.",
+  },
+  {
+    id: "stress-hotel",
+    word: "hotel",
+    syllables: "ho • tel",
+    stressPattern: "ho-TEL",
+    syllableCount: 2,
+    meaning: "hotel",
+    level: "A1",
+    tip: "Berbeda dari kebiasaan di Indonesia ('HO-tel'), dalam bahasa Inggris tekanannya di akhir: 'ho-TEL'.",
+  },
+  {
+    id: "stress-police",
+    word: "police",
+    syllables: "po • lice",
+    stressPattern: "po-LICE",
+    syllableCount: 2,
+    meaning: "polisi",
+    level: "A1",
+    tip: "Tekankan bagian kedua ('LICE' dibaca 'liis'), bukan di awal.",
+  },
+  {
+    id: "stress-beginner",
+    word: "beginner",
+    syllables: "be • gin • ner",
+    stressPattern: "be-GIN-ner",
+    syllableCount: 3,
+    meaning: "pemula",
+    level: "Pre-A1",
+    tip: "Tiga suku kata dengan tekanan di bagian tengah ('GIN').",
+  },
+
+  // Halaman 2: Kata sering salah ucap / silent syllables
+  {
+    id: "stress-important",
+    word: "important",
+    syllables: "im • por • tant",
+    stressPattern: "im-POR-tant",
+    syllableCount: 3,
+    meaning: "penting",
+    level: "A1",
+    tip: "Tekankan suku kata tengah ('POR') agar terdengar alami.",
+  },
+  {
+    id: "stress-tomorrow",
+    word: "tomorrow",
+    syllables: "to • mor • row",
+    stressPattern: "to-MOR-row",
+    syllableCount: 3,
+    meaning: "besok",
+    level: "A1",
+    tip: "Bagian 'MOR' diucapkan paling jelas dan sedikit lebih panjang.",
+  },
+  {
+    id: "stress-comfortable",
+    word: "comfortable",
+    syllables: "comf • ta • ble",
+    stressPattern: "COMF-ta-ble",
+    syllableCount: 3,
+    meaning: "nyaman",
+    level: "A2",
+    tip: "Dalam ucapan alami terdengar 3 suku kata ('KAMF-te-bel'), bukan 'kom-for-te-bel'.",
+  },
+  {
+    id: "stress-vegetable",
+    word: "vegetable",
+    syllables: "veg • ta • ble",
+    stressPattern: "VEG-ta-ble",
+    syllableCount: 3,
+    meaning: "sayuran",
+    level: "A2",
+    tip: "Huruf 'e' kedua menyatu sehingga diucapkan 3 suku kata: 'VEJ-te-bel'.",
+  },
+  {
+    id: "stress-chocolate",
+    word: "chocolate",
+    syllables: "choc • late",
+    stressPattern: "CHOC-late",
+    syllableCount: 2,
+    meaning: "cokelat",
+    level: "A2",
+    tip: "Umumnya diucapkan 2 suku kata cepat ('COK-let'), bukan 'co-ko-leit'.",
+  },
+  {
+    id: "stress-convenient",
+    word: "convenient",
+    syllables: "con • ven • ient",
+    stressPattern: "con-VE-nient",
+    syllableCount: 3,
+    meaning: "praktis / nyaman",
+    level: "A2",
+    tip: "Tekankan suku kata tengah ('VE') dan bunyikan akhiran '-nient' secara ringan.",
+  },
+
+  // Halaman 3: Kata kerja umum & perubahan tekanan Noun vs Verb
+  {
+    id: "stress-develop",
+    word: "develop",
+    syllables: "de • vel • op",
+    stressPattern: "de-VEL-op",
+    syllableCount: 3,
+    meaning: "mengembangkan",
+    level: "B1",
+    tip: "Tekanan di suku kata kedua ('VEL'), bukan 'DE-ve-lop'.",
+  },
+  {
+    id: "stress-present-noun",
+    word: "present (noun)",
+    syllables: "pres • ent",
+    stressPattern: "PRE-sent",
+    syllableCount: 2,
+    meaning: "hadiah / masa kini",
+    level: "B1",
+    tip: "Sebagai kata benda ('hadiah'), tekanannya di suku kata PERTAMA: 'PRE-zent'.",
+  },
+  {
+    id: "stress-present-verb",
+    word: "present (verb)",
+    syllables: "pre • sent",
+    stressPattern: "pre-SENT",
+    syllableCount: 2,
+    meaning: "mempresentasikan",
+    level: "B1",
+    tip: "Sebagai kata kerja ('menyajikan'), tekanannya pindah ke KEDUA: 'pri-ZENT'.",
+  },
+  {
+    id: "stress-record-noun",
+    word: "record (noun)",
+    syllables: "rec • ord",
+    stressPattern: "RE-cord",
+    syllableCount: 2,
+    meaning: "catatan / rekor",
+    level: "B1",
+    tip: "Kata benda menekankan suku kata awal: 'RE-kerd'.",
+  },
+  {
+    id: "stress-record-verb",
+    word: "record (verb)",
+    syllables: "re • cord",
+    stressPattern: "re-CORD",
+    syllableCount: 2,
+    meaning: "merekam",
+    level: "B1",
+    tip: "Kata kerja menekankan suku kata kedua: 'ri-KORD'.",
+  },
+  {
+    id: "stress-produce-verb",
+    word: "produce (verb)",
+    syllables: "pro • duce",
+    stressPattern: "pro-DUCE",
+    syllableCount: 2,
+    meaning: "memproduksi / menghasilkan",
+    level: "B1",
+    tip: "Kata kerja menekankan 'DUCE' ('pre-DYUS'); sebagai hasil tani (noun) tekanannya 'PRO-dyus'.",
+  },
+
+  // Halaman 4: Pola akhiran -tion, -graphy, -ic, & dunia kerja
+  {
+    id: "stress-photograph",
+    word: "photograph",
+    syllables: "pho • to • graph",
+    stressPattern: "PHO-to-graph",
+    syllableCount: 3,
+    meaning: "foto",
+    level: "B1",
+    tip: "Pada 'photograph', tekanan berada di suku kata pertama ('PHO').",
+  },
+  {
+    id: "stress-photography",
+    word: "photography",
+    syllables: "pho • tog • ra • phy",
+    stressPattern: "pho-TOG-ra-phy",
+    syllableCount: 4,
+    meaning: "fotografi",
+    level: "B2",
+    tip: "Ketika berakhiran '-graphy', tekanan bergeser ke suku kata kedua ('TOG').",
+  },
+  {
+    id: "stress-economy",
+    word: "economy",
+    syllables: "e • con • o • my",
+    stressPattern: "e-CON-o-my",
+    syllableCount: 4,
+    meaning: "ekonomi",
+    level: "B2",
+    tip: "Tekanan di suku kata kedua ('CON'), bukan di 'my'.",
+  },
+  {
+    id: "stress-economic",
+    word: "economic",
+    syllables: "ec • o • nom • ic",
+    stressPattern: "ec-o-NOM-ic",
+    syllableCount: 4,
+    meaning: "bersifat ekonomi",
+    level: "B2",
+    tip: "Kata berakhiran '-ic' selalu menekan satu suku kata sebelum '-ic' ('NOM').",
+  },
+  {
+    id: "stress-collaborate",
+    word: "collaborate",
+    syllables: "col • lab • o • rate",
+    stressPattern: "col-LA-bo-rate",
+    syllableCount: 4,
+    meaning: "berkolaborasi",
+    level: "B1",
+    tip: "Tekanan utama berada di suku kata kedua ('LA').",
+  },
+  {
+    id: "stress-pronunciation",
+    word: "pronunciation",
+    syllables: "pro • nun • ci • a • tion",
+    stressPattern: "pro-nun-ci-A-tion",
+    syllableCount: 5,
+    meaning: "pelafalan",
+    level: "B2",
+    tip: "Semua kata berakhiran '-tion' menekan suku kata tepat sebelum '-tion' ('A').",
+  },
+
+  // Halaman 5: Multi-suku kata tingkat lanjut (B2-C2)
+  {
+    id: "stress-opportunity",
+    word: "opportunity",
+    syllables: "op • por • tu • ni • ty",
+    stressPattern: "op-por-TU-ni-ty",
+    syllableCount: 5,
+    meaning: "kesempatan / peluang",
+    level: "B2",
+    tip: "Akhiran '-ity' menekan suku kata tepat sebelumnya ('TU').",
+  },
+  {
+    id: "stress-controversial",
+    word: "controversial",
+    syllables: "con • tro • ver • sial",
+    stressPattern: "con-tro-VER-sial",
+    syllableCount: 4,
+    meaning: "kontroversial",
+    level: "B2",
+    tip: "Tekankan suku kata ketiga ('VER'), dan akhiran '-sial' berbunyi 'syel'.",
+  },
+  {
+    id: "stress-entrepreneur",
+    word: "entrepreneur",
+    syllables: "en • tre • pre • neur",
+    stressPattern: "en-tre-pre-NEUR",
+    syllableCount: 4,
+    meaning: "wirausahawan",
+    level: "C1",
+    tip: "Kata serapan Prancis ini menekan suku kata terakhir ('NEUR').",
+  },
+  {
+    id: "stress-ubiquitous",
+    word: "ubiquitous",
+    syllables: "u • biq • ui • tous",
+    stressPattern: "u-BI-qui-tous",
+    syllableCount: 4,
+    meaning: "ada di mana-mana",
+    level: "C1",
+    tip: "Diawali bunyi 'yu', lalu tekanan kuat jatuh pada suku kata kedua ('BI').",
+  },
+  {
+    id: "stress-ephemeral",
+    word: "ephemeral",
+    syllables: "e • phem • er • al",
+    stressPattern: "e-PHEM-er-al",
+    syllableCount: 4,
+    meaning: "bersifat sementara / singkat",
+    level: "C2",
+    tip: "Tekankan suku kata kedua ('PHEM'), diikuti '-er-al' yang ringan.",
+  },
+  {
+    id: "stress-idiosyncratic",
+    word: "idiosyncratic",
+    syllables: "id • i • o • syn • crat • ic",
+    stressPattern: "id-i-o-syn-CRA-tic",
+    syllableCount: 6,
+    meaning: "khas / unik tersendiri",
+    level: "C2",
+    tip: "Mengikuti pola '-ic', tekanan utama jatuh tepat sebelum akhiran '-ic' ('CRA').",
+  },
+];
+
+export const PRONUNCIATION_SOUND_PAIRS: PronunciationSoundPair[] = [
+  ...BASE_PRONUNCIATION_SOUND_PAIRS,
+  ...EXTRA_PRONUNCIATION_SOUND_PAIRS,
+];
+
+export const PRONUNCIATION_WORD_FOCUS: PronunciationWordFocus[] = [
+  ...BASE_PRONUNCIATION_WORD_FOCUS,
+  ...EXTRA_PRONUNCIATION_WORD_FOCUS,
+];
