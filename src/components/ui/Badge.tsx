@@ -8,7 +8,9 @@ export type BadgeVariant =
   | "success"
   | "warning"
   | "error"
-  | "info";
+  | "info"
+  | "glass"
+  | "indigo";
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;
@@ -23,6 +25,8 @@ const badgeVariants: Record<BadgeVariant, string> = {
   warning: "bg-warning-bg text-warning border-warning-border",
   error: "bg-error-bg text-error border-error-border",
   info: "bg-info-bg text-info border-info-border",
+  glass: "border-white/20 bg-white/10 text-white",
+  indigo: "border-indigo-300/35 bg-indigo-500/25 text-indigo-100",
 };
 
 const dotColors: Record<BadgeVariant, string> = {
@@ -33,6 +37,8 @@ const dotColors: Record<BadgeVariant, string> = {
   warning: "bg-warning",
   error: "bg-error",
   info: "bg-info",
+  glass: "bg-white",
+  indigo: "bg-indigo-200",
 };
 
 export function Badge({

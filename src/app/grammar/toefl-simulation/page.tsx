@@ -1,5 +1,5 @@
-import { ToeflSimulationClient } from "@/components/grammar/ToeflSimulationClient";
+import { redirect } from "next/navigation";
 
 export default function ToeflSimulationPage() {
-  return <ToeflSimulationClient />;
+  redirect("/toefl?section=structure");
 }

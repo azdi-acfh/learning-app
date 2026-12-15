@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { motion } from "motion/react";
 import {
   AudioWaveform,
   CheckCircle2,
@@ -35,10 +36,13 @@ import {
   CardTitle,
 } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { ModuleHeroCard } from "@/components/ui/ModuleHeroCard";
 import {
   PaginationBar,
   paginateItems,
 } from "@/components/ui/PaginationBar";
+import { PANEL_TRANSITION } from "@/lib/ui/motionPresets";
+import { cn } from "@/lib/utils/cn";
 
 type PracticeTab = "sound_pairs" | "word_stress";
 
@@ -186,171 +190,192 @@ export function PronunciationLabClient() {
 
   return (
     <div className="space-y-6">
-      <Card variant="elevated">
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Volume2 className="h-5 w-5 text-accent-600" aria-hidden="true" />
-                <CardTitle className="text-xl">Pronunciation Lab</CardTitle>
-              </div>
-              <CardDescription>
-                Latih kepekaan telinga dan pelafalan pada {allPairs.length}{" "}
-                pasangan bunyi mirip serta {allWords.length} pola suku kata dan
-                tekanan kata bahasa Inggris.
-              </CardDescription>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
+      <ModuleHeroCard
+        compact
+        badges={
+          <>
+            <Badge variant="indigo">
+              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Speech &amp; Phonetics Lab
+            </Badge>
+            <Badge variant="glass">{allPairs.length} pasangan bunyi</Badge>
+            <Badge variant="glass">{allWords.length} pola suku kata</Badge>
+          </>
+        }
+        title="Pronunciation Lab"
+        description={`Latih kepekaan telinga dan pelafalan pada ${allPairs.length} pasangan bunyi mirip serta ${allWords.length} pola suku kata dan tekanan kata bahasa Inggris.`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div
+              className="inline-flex rounded-xl border border-white/15 bg-white/10 p-1"
+              role="group"
+              aria-label="Kecepatan suara contoh"
+            >
+              <button
                 type="button"
-                size="sm"
-                variant={speechRate === 0.7 ? "primary" : "outline"}
                 onClick={() => setSpeechRate(0.7)}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                  speechRate === 0.7
+                    ? "bg-white text-navy-900"
+                    : "text-slate-200 hover:text-white"
+                )}
               >
                 0.7x Lambat
-              </Button>
-              <Button
+              </button>
+              <button
                 type="button"
-                size="sm"
-                variant={speechRate === 0.85 ? "primary" : "outline"}
                 onClick={() => setSpeechRate(0.85)}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                  speechRate === 0.85
+                    ? "bg-white text-navy-900"
+                    : "text-slate-200 hover:text-white"
+                )}
               >
                 Normal
-              </Button>
-              {sessionLogged ? (
-                <Badge variant="success" dot>
-                  Latihan (+5 mnt) tercatat
-                </Badge>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="accent"
-                  onClick={handleLogSession}
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Catat Latihan (+5 mnt)
-                </Button>
-              )}
+              </button>
             </div>
+
+            {sessionLogged ? (
+              <Badge className="h-9 rounded-xl border-emerald-300/40 bg-emerald-500/25 px-3 text-emerald-100">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Latihan (+5 mnt) tercatat
+              </Badge>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="accent"
+                onClick={handleLogSession}
+                className="h-9 rounded-xl px-3.5"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Catat Latihan (+5 mnt)
+              </Button>
+            )}
           </div>
-        </CardHeader>
-
-        <CardContent className="space-y-4 pt-1">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant={activeTab === "sound_pairs" ? "primary" : "outline"}
-                onClick={() => {
-                  setActiveTab("sound_pairs");
-                  setCurrentPage(1);
-                  setAiNotice(null);
-                }}
-              >
-                <AudioWaveform className="h-4 w-4" aria-hidden="true" />
-                Perbedaan Bunyi ({allPairs.length})
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={activeTab === "word_stress" ? "primary" : "outline"}
-                onClick={() => {
-                  setActiveTab("word_stress");
-                  setCurrentPage(1);
-                  setAiNotice(null);
-                }}
-              >
-                <Layers className="h-4 w-4" aria-hidden="true" />
-                Suku Kata &amp; Tekanan ({allWords.length})
-              </Button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[210px] sm:w-64">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
-                  aria-hidden="true"
-                />
-                <Input
-                  aria-label="Cari kata, arti, atau bunyi"
-                  placeholder={
-                    activeTab === "sound_pairs"
-                      ? "Cari kata atau bunyi (misal: peace, th)..."
-                      : "Cari kata atau arti (misal: receipt, export)..."
-                  }
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="h-9 pl-8 pr-8 text-xs"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    aria-label="Hapus pencarian"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setCurrentPage(1);
-                    }}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-navy-900 cursor-pointer"
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={aiLoading}
-                onClick={() => void handleGenerateAiItems()}
-              >
-                {aiLoading ? (
-                  <Loader2
-                    className="h-3.5 w-3.5 animate-spin text-accent-600"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Sparkles
-                    className="h-3.5 w-3.5 text-accent-600"
-                    aria-hidden="true"
-                  />
-                )}
-                {aiLoading
-                  ? "Membuat Latihan AI..."
-                  : activeTab === "sound_pairs"
-                  ? "Tambah Pasangan (AI)"
-                  : "Tambah Kata (AI)"}
-              </Button>
-            </div>
+        }
+        bodyClassName="space-y-4"
+      >
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={activeTab === "sound_pairs" ? "primary" : "outline"}
+              onClick={() => {
+                setActiveTab("sound_pairs");
+                setCurrentPage(1);
+                setAiNotice(null);
+              }}
+            >
+              <AudioWaveform className="h-4 w-4" aria-hidden="true" />
+              Perbedaan Bunyi ({allPairs.length})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={activeTab === "word_stress" ? "primary" : "outline"}
+              onClick={() => {
+                setActiveTab("word_stress");
+                setCurrentPage(1);
+                setAiNotice(null);
+              }}
+            >
+              <Layers className="h-4 w-4" aria-hidden="true" />
+              Suku Kata &amp; Tekanan ({allWords.length})
+            </Button>
           </div>
 
-          {aiNotice && (
-            <div className="flex items-start gap-2 rounded-xl border border-accent-500/25 bg-accent-50/70 px-3.5 py-2.5 text-xs text-navy-900">
-              <Info
-                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-600"
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[210px] sm:w-64">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
                 aria-hidden="true"
               />
-              <span>{aiNotice}</span>
+              <Input
+                aria-label="Cari kata, arti, atau bunyi"
+                placeholder={
+                  activeTab === "sound_pairs"
+                    ? "Cari kata atau bunyi (misal: peace, th)..."
+                    : "Cari kata atau arti (misal: receipt, export)..."
+                }
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="h-9 pl-8 pr-8 text-xs"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Hapus pencarian"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setCurrentPage(1);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-navy-900 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
             </div>
-          )}
 
-          {!speechSupported && (
-            <div className="rounded-xl border border-warning-border bg-warning-bg p-3.5 text-xs text-navy-900">
-              Browser Anda tidak mendukung fitur audio Web Speech API. Anda
-              tetap dapat mempelajari panduan fonetik, suku kata, dan tekanan
-              kata di bawah ini.
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={aiLoading}
+              onClick={() => void handleGenerateAiItems()}
+            >
+              {aiLoading ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin text-accent-600"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Sparkles
+                  className="h-3.5 w-3.5 text-accent-600"
+                  aria-hidden="true"
+                />
+              )}
+              {aiLoading
+                ? "Membuat Latihan AI..."
+                : activeTab === "sound_pairs"
+                ? "Tambah Pasangan (AI)"
+                : "Tambah Kata (AI)"}
+            </Button>
+          </div>
+        </div>
 
-      {activeTab === "sound_pairs" ? (
+        {aiNotice && (
+          <div className="lp-motion-enter flex items-start gap-2 rounded-xl border border-accent-500/25 bg-accent-50/70 px-3.5 py-2.5 text-xs text-navy-900">
+            <Info
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-600"
+              aria-hidden="true"
+            />
+            <span>{aiNotice}</span>
+          </div>
+        )}
+
+        {!speechSupported && (
+          <div className="rounded-xl border border-warning-border bg-warning-bg p-3.5 text-xs text-navy-900">
+            Browser Anda tidak mendukung fitur audio Web Speech API. Anda
+            tetap dapat mempelajari panduan fonetik, suku kata, dan tekanan kata
+            di bawah ini.
+          </div>
+        )}
+      </ModuleHeroCard>
+
+      <motion.div
+        key={activeTab}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={PANEL_TRANSITION}
+      >
+        {activeTab === "sound_pairs" ? (
         <section aria-labelledby="sound-pairs-heading" className="space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
@@ -396,7 +421,7 @@ export function PronunciationLabClient() {
             <div className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
                 {pagedPairs.pagedItems.map((pair) => (
-                  <Card key={pair.id}>
+                  <Card key={pair.id} interactive>
                     <CardHeader>
                       <div className="flex items-start justify-between gap-2">
                         <CardTitle className="text-base">{pair.title}</CardTitle>
@@ -530,7 +555,7 @@ export function PronunciationLabClient() {
                     .trim();
 
                   return (
-                    <Card key={item.id}>
+                    <Card key={item.id} interactive>
                       <CardContent className="p-5 space-y-3">
                         <div className="flex items-start justify-between gap-2">
                           <div>
@@ -602,6 +627,7 @@ export function PronunciationLabClient() {
           )}
         </section>
       )}
+      </motion.div>
     </div>
   );
 }

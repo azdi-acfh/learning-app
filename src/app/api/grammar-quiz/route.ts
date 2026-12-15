@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGrammarTopicById } from "@/data/grammar/grammarTopics";
+import {
+  getClientIdentifier,
+  sharedApiRateLimiter,
+} from "@/lib/api/rateLimit";
 import { generateGeminiToeflQuestions } from "@/lib/grammar/geminiGrammarQuiz";
+
+const GRAMMAR_QUIZ_RATE_LIMIT = { limit: 15, windowMs: 60_000 };
 
 interface QuizRequestBody {
   mode?: "topic" | "toefl_simulation";
@@ -9,7 +15,30 @@ interface QuizRequestBody {
   excludePrompts?: unknown;
 }
 
+export const maxDuration = 30;
+
 export async function POST(request: NextRequest) {
+  const clientIp = getClientIdentifier(request.headers);
+  const rateCheck = sharedApiRateLimiter.check(
+    `grammar-quiz:${clientIp}`,
+    GRAMMAR_QUIZ_RATE_LIMIT
+  );
+  if (!rateCheck.allowed) {
+    return NextResponse.json(
+      {
+        questions: [],
+        aiConfigured: true,
+        fallback: true,
+        error:
+          "Permintaan generator soal AI terlalu cepat. Menggunakan bank soal lokal untuk sementara.",
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateCheck.retryAfterSeconds) },
+      }
+    );
+  }
+
   let body: QuizRequestBody;
   try {
     body = (await request.json()) as QuizRequestBody;

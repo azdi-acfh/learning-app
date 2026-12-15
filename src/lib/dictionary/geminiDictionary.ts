@@ -4,7 +4,17 @@ import type {
   DictionaryDirection,
   VocabularyItem,
 } from "../../types/learning";
+import {
+  callGeminiJson,
+  getGeminiApiKey,
+  isGeminiConfigured,
+  normalizeCefrLevel,
+  stripJsonCodeFences,
+} from "../ai/geminiClient.ts";
 import { cleanTranslationText } from "./dictionaryTextUtils.ts";
+
+export { getGeminiApiKey };
+export const isGeminiDictionaryConfigured = isGeminiConfigured;
 
 export interface GeminiDictionaryEntry {
   word: string;
@@ -32,48 +42,6 @@ const VALID_POS = new Set<VocabularyItem["partOfSpeech"]>([
   "phrasal verb",
 ]);
 
-const VALID_CEFR = new Set<CefrLevel>([
-  "Pre-A1",
-  "A1",
-  "A2",
-  "B1",
-  "B2",
-  "C1",
-  "C2",
-]);
-
-const DEFAULT_GEMINI_MODELS = [
-  "gemini-flash-lite-latest",
-  "gemini-3.1-flash-lite",
-  "gemini-3-flash-preview",
-  "gemini-flash-latest",
-] as const;
-
-let cachedWorkingModel: string | null = null;
-
-export function getGeminiApiKey(): string | null {
-  const raw = process.env.GEMINI_API_KEY?.trim();
-  if (!raw || raw.toLowerCase().includes("your_gemini_api_key")) {
-    return null;
-  }
-  return raw;
-}
-
-export function isGeminiDictionaryConfigured(): boolean {
-  return getGeminiApiKey() !== null;
-}
-
-function getCandidateModels(): string[] {
-  const custom = process.env.GEMINI_MODEL?.trim();
-  const list: string[] = [];
-  if (cachedWorkingModel) list.push(cachedWorkingModel);
-  if (custom && !list.includes(custom)) list.push(custom);
-  for (const model of DEFAULT_GEMINI_MODELS) {
-    if (!list.includes(model)) list.push(model);
-  }
-  return list;
-}
-
 function normalizePos(raw: unknown): VocabularyItem["partOfSpeech"] {
   if (typeof raw !== "string") return "expression";
   const norm = raw.trim().toLowerCase();
@@ -84,20 +52,6 @@ function normalizePos(raw: unknown): VocabularyItem["partOfSpeech"] {
     return "expression";
   }
   return "expression";
-}
-
-function normalizeCefr(raw: unknown): CefrLevel {
-  if (typeof raw === "string") {
-    const trimmed = raw.trim() as CefrLevel;
-    if (VALID_CEFR.has(trimmed)) return trimmed;
-  }
-  return "B2";
-}
-
-function stripJsonCodeFences(raw: string): string {
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return fenced ? fenced[1].trim() : trimmed;
 }
 
 /**
@@ -133,7 +87,7 @@ export function parseGeminiDictionaryJson(
   if (!word || !translation) return null;
 
   const partOfSpeech = normalizePos(record.partOfSpeech);
-  const suggestedLevel = normalizeCefr(record.suggestedLevel);
+  const suggestedLevel = normalizeCefrLevel(record.suggestedLevel, "B2");
   const phonetic =
     typeof record.phonetic === "string" && record.phonetic.trim().length > 0
       ? cleanTranslationText(record.phonetic)
@@ -298,14 +252,6 @@ const GEMINI_RESPONSE_SCHEMA = {
   ],
 };
 
-interface GeminiApiResponse {
-  candidates?: {
-    content?: {
-      parts?: { text?: string }[];
-    };
-  }[];
-}
-
 /**
  * Calls Google Gemini REST API (Free Tier compatible) using server-side GEMINI_API_KEY.
  * Returns null cleanly whenever unconfigured, rate-limited, or unavailable so the caller
@@ -315,74 +261,13 @@ export async function fetchGeminiDictionaryLookup(
   query: string,
   direction: DictionaryDirection
 ): Promise<GeminiDictionaryEntry | null> {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) return null;
+  const { data } = await callGeminiJson<GeminiDictionaryEntry>({
+    prompt: buildGeminiPrompt(query, direction),
+    responseSchema: GEMINI_RESPONSE_SCHEMA,
+    temperature: 0.1,
+    timeoutMs: 7500,
+    parse: (text) => parseGeminiDictionaryJson(text, query, direction),
+  });
 
-  const models = getCandidateModels();
-  const prompt = buildGeminiPrompt(query, direction);
-
-  for (const model of models) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          model
-        )}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.1,
-              responseMimeType: "application/json",
-              responseSchema: GEMINI_RESPONSE_SCHEMA,
-            },
-          }),
-          signal: AbortSignal.timeout(7500),
-        }
-      );
-
-      // If model isn't available or is temporarily overloaded/rate-limited, try next fallback model
-      if (
-        res.status === 404 ||
-        res.status === 429 ||
-        res.status === 500 ||
-        res.status === 503
-      ) {
-        if (cachedWorkingModel === model) {
-          cachedWorkingModel = null;
-        }
-        continue;
-      }
-
-      // Invalid key or bad request -> stop retrying Gemini and fall back to Layer 3
-      if (!res.ok) {
-        return null;
-      }
-
-      const data = (await res.json()) as GeminiApiResponse;
-      const text =
-        data.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text ?? "")
-          .join("") ?? "";
-
-      const parsed = parseGeminiDictionaryJson(text, query, direction);
-      if (parsed) {
-        cachedWorkingModel = model;
-        return parsed;
-      }
-
-      continue;
-    } catch {
-      if (cachedWorkingModel === model) {
-        cachedWorkingModel = null;
-      }
-      continue;
-    }
-  }
-
-  return null;
+  return data;
 }

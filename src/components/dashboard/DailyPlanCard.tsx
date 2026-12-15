@@ -1,147 +1,154 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, Clock, PlusCircle } from "lucide-react";
-import type { DailyPlanTemplateItem } from "@/types/learning";
+import { ArrowRight, Check } from "lucide-react";
+import { motion } from "motion/react";
+import type { DailyPlanTemplateItem, SkillId } from "@/types/learning";
 import { DAILY_PLAN_TEMPLATE } from "@/data/curriculum";
+import type { TodaySkillBreakdown } from "@/lib/storage/learningStorage";
+import { SPRING_SMOOTH } from "@/lib/ui/motionPresets";
+import { NavIcon } from "@/components/layout/NavIcon";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/Card";
-import { ProgressBar } from "@/components/ui/ProgressBar";
-import { Select } from "@/components/ui/Select";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { cn } from "@/lib/utils/cn";
 
 export interface DailyPlanCardProps {
   dailyTargetMinutes: number;
   todayMinutes: number;
-  completedPlanIds: Set<string>;
-  onChangeTargetMinutes: (minutes: number) => void;
-  onLogPlanItem: (item: DailyPlanTemplateItem) => void;
+  planItems?: readonly DailyPlanTemplateItem[];
+  todaySkillBreakdown?: Partial<Record<SkillId, TodaySkillBreakdown>>;
 }
 
 export function DailyPlanCard({
   dailyTargetMinutes,
   todayMinutes,
-  completedPlanIds,
-  onChangeTargetMinutes,
-  onLogPlanItem,
+  planItems = DAILY_PLAN_TEMPLATE,
+  todaySkillBreakdown = {},
 }: DailyPlanCardProps) {
-  const completedCount = DAILY_PLAN_TEMPLATE.filter((item) =>
-    completedPlanIds.has(item.id)
-  ).length;
+  const completedCount = planItems.filter((item) => {
+    const recordedMinutes = todaySkillBreakdown[item.skill]?.totalMinutes ?? 0;
+    return recordedMinutes >= item.defaultMinutes;
+  }).length;
+
   const targetReached = todayMinutes >= dailyTargetMinutes;
+  const progressPct = Math.min(
+    100,
+    Math.round((todayMinutes / Math.max(1, dailyTargetMinutes)) * 100)
+  );
 
   return (
-    <Card id="daily-plan" variant="elevated" className="scroll-mt-24">
-      <CardHeader>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <Card id="daily-plan" className="h-full flex flex-col scroll-mt-24">
+      <CardHeader className="pb-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <CardTitle className="text-lg">Rencana Belajar Hari Ini</CardTitle>
-              <Badge variant={targetReached ? "success" : "accent"} dot>
-                {targetReached
-                  ? "Target Tercapai"
-                  : `${completedCount} / ${DAILY_PLAN_TEMPLATE.length} sesi tercatat`}
-              </Badge>
-            </div>
-            <CardDescription className="mt-1">
-              Catat blok latihan mandiri yang telah Anda selesaikan hari ini.
-              Target waktu fleksibel dan tersimpan otomatis.
-            </CardDescription>
+            <CardTitle className="text-base sm:text-lg">
+              Rutinitas Hari Ini
+            </CardTitle>
+            <p className="text-xs text-ink-muted mt-0.5">
+              Terisi otomatis saat Anda menyelesaikan latihan di tiap modul.
+            </p>
           </div>
+          <Badge variant={targetReached ? "success" : "accent"} dot>
+            {targetReached
+              ? "Target Tercapai"
+              : `${completedCount}/${planItems.length} selesai`}
+          </Badge>
+        </div>
 
-          <div className="w-full sm:w-44 shrink-0">
-            <label
-              htmlFor="daily-target-select"
-              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-ink-muted"
-            >
-              Target Harian
-            </label>
-            <Select
-              id="daily-target-select"
-              value={String(dailyTargetMinutes)}
-              onChange={(e) => onChangeTargetMinutes(Number(e.target.value))}
-            >
-              <option value="15">15 menit / hari</option>
-              <option value="30">30 menit / hari</option>
-              <option value="45">45 menit / hari</option>
-              <option value="60">60 menit / hari</option>
-            </Select>
-          </div>
+        <div
+          className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle"
+          role="progressbar"
+          aria-valuenow={todayMinutes}
+          aria-valuemin={0}
+          aria-valuemax={dailyTargetMinutes}
+          aria-label="Progres rutinitas harian"
+        >
+          <motion.div
+            initial={false}
+            animate={{ scaleX: progressPct / 100 }}
+            transition={SPRING_SMOOTH}
+            className={cn(
+              "h-full w-full origin-left rounded-full transition-colors duration-300",
+              targetReached ? "bg-success" : "bg-accent-600"
+            )}
+          />
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-5">
-        <div className="rounded-xl border border-border bg-surface-subtle/60 p-4">
-          <ProgressBar
-            label="Waktu Belajar Hari Ini"
-            value={todayMinutes}
-            max={dailyTargetMinutes}
-            valueLabel={`${todayMinutes} / ${dailyTargetMinutes} menit`}
-            variant={targetReached ? "success" : "accent"}
-          />
-        </div>
-
-        <ul className="space-y-2.5">
-          {DAILY_PLAN_TEMPLATE.map((item) => {
-            const isDoneToday = completedPlanIds.has(item.id);
+      <CardContent className="pt-1">
+        <ul className="divide-y divide-border/70">
+          {planItems.map((item) => {
+            const recordedMinutes =
+              todaySkillBreakdown[item.skill]?.totalMinutes ?? 0;
+            const isCompleted = recordedMinutes >= item.defaultMinutes;
+            const isPartial = recordedMinutes > 0 && !isCompleted;
 
             return (
               <li
                 key={item.id}
-                className={cn(
-                  "flex flex-col gap-3 rounded-xl border p-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between",
-                  isDoneToday
-                    ? "border-success-border bg-success-bg/40"
-                    : "border-border bg-surface hover:bg-surface-subtle/40"
-                )}
+                className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1 rounded-xl px-2 -mx-2 transition-colors duration-150 hover:bg-surface-subtle/50"
               >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-display text-sm font-semibold text-navy-900">
-                      {item.title}
-                    </span>
-                    <Badge variant="navy">
-                      <Clock className="h-3 w-3" aria-hidden="true" />
-                      {item.defaultMinutes} mnt
-                    </Badge>
-                    {isDoneToday && (
-                      <Badge variant="success">
-                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                        Tercatat hari ini
-                      </Badge>
+                <div className="flex items-center gap-3 min-w-0">
+                  {/* Automatic module status icon */}
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition-colors",
+                      isCompleted
+                        ? "border-success bg-success text-white"
+                        : isPartial
+                        ? "border-accent-200 bg-accent-50 text-accent-700"
+                        : "border-border bg-surface-subtle text-ink-secondary"
                     )}
+                  >
+                    {isCompleted ? (
+                      <Check className="h-4 w-4 stroke-[2.5]" />
+                    ) : (
+                      <NavIcon name={item.skill} className="h-4 w-4" />
+                    )}
+                  </span>
+
+                  <div className="min-w-0">
+                    <p
+                      className={cn(
+                        "font-display text-sm font-semibold truncate",
+                        isCompleted ? "text-ink-secondary" : "text-navy-900"
+                      )}
+                    >
+                      {item.title}
+                    </p>
+                    <p className="text-xs tabular-nums">
+                      {isCompleted ? (
+                        <span className="font-medium text-success">
+                          {recordedMinutes} mnt selesai
+                        </span>
+                      ) : isPartial ? (
+                        <span className="font-medium text-accent-700">
+                          {recordedMinutes} / {item.defaultMinutes} mnt
+                        </span>
+                      ) : (
+                        <span className="text-ink-muted">
+                          Target {item.defaultMinutes} mnt
+                        </span>
+                      )}
+                    </p>
                   </div>
-                  <p className="text-xs leading-relaxed text-ink-secondary">
-                    {item.description}
-                  </p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <Link
-                    href={item.href}
-                    className="inline-flex h-8 items-center rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-medium text-navy-900 transition-colors hover:bg-surface-subtle"
-                  >
-                    Info Modul
-                  </Link>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={isDoneToday ? "secondary" : "primary"}
-                    onClick={() => onLogPlanItem(item)}
-                  >
-                    <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                    {isDoneToday
-                      ? `Tambah (+${item.defaultMinutes}m)`
-                      : `Catat (+${item.defaultMinutes}m)`}
-                  </Button>
-                </div>
+                <Link
+                  href={item.href}
+                  className={cn(
+                    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-all duration-150 ease-out active:scale-[0.97]",
+                    isCompleted
+                      ? "text-ink-muted hover:bg-surface-subtle hover:text-navy-900"
+                      : isPartial
+                      ? "border border-accent-200 bg-accent-50 text-accent-700 hover:bg-accent-100"
+                      : "border border-border bg-surface text-navy-900 hover:border-navy-900 hover:bg-navy-900 hover:text-white"
+                  )}
+                >
+                  {isCompleted ? "Ulangi" : isPartial ? "Lanjut" : "Mulai"}
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
               </li>
             );
           })}

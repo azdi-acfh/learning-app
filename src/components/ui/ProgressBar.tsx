@@ -1,4 +1,8 @@
+"use client";
+
 import * as React from "react";
+import { motion } from "motion/react";
+import { SPRING_SMOOTH } from "@/lib/ui/motionPresets";
 import { cn } from "@/lib/utils/cn";
 
 export type ProgressVariant = "accent" | "navy" | "success" | "warning";
@@ -66,12 +70,14 @@ export function ProgressBar({
           trackSizes[size]
         )}
       >
-        <div
+        <motion.div
+          initial={false}
+          animate={{ scaleX: percentage / 100 }}
+          transition={SPRING_SMOOTH}
           className={cn(
-            "h-full rounded-full transition-all duration-300 ease-out",
+            "h-full w-full origin-left rounded-full transition-colors duration-200",
             fillVariants[variant]
           )}
-          style={{ width: `${percentage}%` }}
         />
       </div>
     </div>

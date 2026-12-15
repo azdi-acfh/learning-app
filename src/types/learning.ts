@@ -63,6 +63,11 @@ export interface ActivityEntry {
   recordedAt: string; // ISO timestamp
 }
 
+export interface ArchivedSkillTotals {
+  totalMinutes: number;
+  sessionsCount: number;
+}
+
 export interface LearningProgressState {
   version: number;
   profile: LearnerProfile;
@@ -75,6 +80,7 @@ export interface LearningProgressState {
   customVocabulary: VocabularyItem[];
   writingDrafts: WritingDraft[];
   activities: ActivityEntry[];
+  archivedSkillTotals?: Partial<Record<SkillId, ArchivedSkillTotals>>;
 }
 
 export interface SkillMetadata {
@@ -94,16 +100,49 @@ export interface DailyPlanTemplateItem {
   href: string;
 }
 
-export interface LearningPathPreviewItem {
-  id: string;
-  order: number;
+export type LearningProgramTrack =
+  | "basic_foundation"
+  | "fluency_applied"
+  | "mastery_academic";
+
+export type LessonQuickCheckType =
+  | "multiple_choice"
+  | "fill_blank"
+  | "error_correction";
+
+export type LessonPracticeStage =
+  | "concept"
+  | "production"
+  | "error_spotting";
+
+export interface LessonFormulaTable {
+  positive: string;
+  negative: string;
+  interrogative: string;
+  note?: string;
+}
+
+export interface LessonComparisonTable {
   title: string;
-  level: StarterLevel;
-  skill: SkillId;
-  estimatedMinutes: number;
-  description: string;
-  sprintTarget: string;
+  columns: [string, string];
+  rows: {
+    left: string;
+    right: string;
+    note?: string;
+  }[];
+  note?: string;
+}
+
+export interface LessonPracticeMissionLink {
+  label: string;
   href: string;
+  description: string;
+}
+
+export interface LessonPracticeMission {
+  title: string;
+  instructions: string[];
+  linkedModules: LessonPracticeMissionLink[];
 }
 
 export interface LessonExample {
@@ -116,6 +155,8 @@ export interface LessonSection {
   title: string;
   explanation: string;
   formula?: string;
+  formulaTable?: LessonFormulaTable;
+  comparisonTable?: LessonComparisonTable;
   examples: LessonExample[];
   commonMistake?: {
     wrong: string;
@@ -126,9 +167,13 @@ export interface LessonSection {
 
 export interface LessonQuickCheck {
   id: string;
+  type?: LessonQuickCheckType;
+  stage?: LessonPracticeStage;
   question: string;
-  options: string[];
-  correctIndex: number;
+  options?: string[];
+  correctIndex?: number;
+  acceptedAnswers?: string[];
+  hint?: string;
   explanation: string;
 }
 
@@ -137,14 +182,17 @@ export interface LessonItem {
   order: number;
   title: string;
   level: StarterLevel;
+  programTrack?: LearningProgramTrack;
   skill: SkillId;
   estimatedMinutes: number;
   description: string;
   learningObjective: string;
   prerequisiteIds: string[];
   sections: LessonSection[];
+  keyTakeaways?: string[];
   quickChecks: LessonQuickCheck[];
   relatedVocabularyCategory?: VocabularyCategory;
+  practiceMission?: LessonPracticeMission;
 }
 
 export type VocabularyCategory =
@@ -227,10 +275,18 @@ export interface GrammarTopic {
   exercises: GrammarExercise[];
 }
 
+export type ReadingQuestionSkillTag =
+  | "Detail"
+  | "Ide Utama"
+  | "Kosakata Konteks"
+  | "Inferensi";
+
 export interface ReadingVocabularyNote {
   word: string;
   meaning: string;
+  partOfSpeech?: VocabularyItem["partOfSpeech"];
   example?: string;
+  exampleTranslation?: string;
 }
 
 export interface ReadingQuestion {
@@ -239,6 +295,7 @@ export interface ReadingQuestion {
   options: string[];
   correctIndex: number;
   explanation: string;
+  skillTag?: ReadingQuestionSkillTag;
 }
 
 export interface ReadingPassage {
@@ -248,7 +305,9 @@ export interface ReadingPassage {
   category: string;
   level: StarterLevel;
   estimatedMinutes: number;
+  isAi?: boolean;
   readingGoal: string;
+  readingTip?: string;
   textParagraphs: string[];
   indonesianSummary: string;
   keyVocabulary: ReadingVocabularyNote[];
@@ -272,8 +331,13 @@ export interface WritingTask {
   level: StarterLevel;
   mode: WritingTaskMode;
   estimatedMinutes: number;
+  isAi?: boolean;
   instruction: string;
   targetDescription: string;
+  grammarFocus?: string;
+  structureSteps?: string[];
+  usefulPhrases?: LessonExample[];
+  targetKeywords?: string[];
   minWords?: number;
   closedItems?: WritingClosedItem[];
   sampleAnswer: string;
@@ -295,15 +359,36 @@ export interface ListeningQuestion {
   explanation: string;
 }
 
+export interface ListeningDictationItem {
+  id: string;
+  lineIndex: number;
+  sentenceWithBlank: string;
+  acceptedAnswers: string[];
+  hint?: string;
+  explanation: string;
+}
+
+export interface ListeningVocabularyNote {
+  word: string;
+  meaning: string;
+  partOfSpeech?: VocabularyItem["partOfSpeech"];
+  example?: string;
+  exampleTranslation?: string;
+}
+
 export interface ListeningExercise {
   id: string;
   order: number;
   title: string;
   level: StarterLevel;
   estimatedMinutes: number;
+  isAi?: boolean;
   objective: string;
+  listeningTip?: string;
   transcript: ListeningTranscriptLine[];
   questions: ListeningQuestion[];
+  dictationBlanks?: ListeningDictationItem[];
+  keyVocabulary?: ListeningVocabularyNote[];
 }
 
 export type SpeakingExerciseType =
@@ -314,6 +399,12 @@ export type SpeakingExerciseType =
   | "guided_dialogue"
   | "role_play";
 
+export interface SpeakingShadowingLine {
+  english: string;
+  indonesian: string;
+  focus?: string;
+}
+
 export interface SpeakingPrompt {
   id: string;
   order: number;
@@ -322,12 +413,17 @@ export interface SpeakingPrompt {
   title: string;
   level: StarterLevel;
   estimatedMinutes: number;
+  isAi?: boolean;
   situation: string;
   instruction: string;
+  pronunciationTip?: string;
+  keyTargetWords?: string[];
   usefulExpressions: LessonExample[];
+  shadowingLines?: SpeakingShadowingLine[];
   promptQuestion: string;
   sampleAnswer: string;
   sampleTranslation: string;
+  followUpQuestion?: string;
   selfChecklist: string[];
 }
 

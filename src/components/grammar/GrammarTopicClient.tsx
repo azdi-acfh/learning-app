@@ -513,7 +513,7 @@ export function GrammarTopicClient({ topic }: GrammarTopicClientProps) {
               <div
                 role="status"
                 className={cn(
-                  "flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4",
+                  "lp-motion-enter flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4",
                   currentScore === activeExercises.length
                     ? "border-success-border bg-success-bg text-navy-900"
                     : "border-info-border bg-info-bg text-navy-900"

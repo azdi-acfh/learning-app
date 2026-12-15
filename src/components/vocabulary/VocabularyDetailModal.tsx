@@ -3,6 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, BookCheck, BookOpen, Volume2, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useDialogAccessibility } from "@/hooks/useDialogAccessibility";
+import { SPRING_SMOOTH } from "@/lib/ui/motionPresets";
 import type { VocabularyItem, VocabularyMasteryStatus } from "@/types/learning";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -23,35 +26,38 @@ export function VocabularyDetailModal({
   onClose,
   onChangeStatus,
 }: VocabularyDetailModalProps) {
-  React.useEffect(() => {
-    if (!item) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [item, onClose]);
-
-  if (!item) return null;
+  const dialogPanelRef = React.useRef<HTMLDivElement>(null);
+  useDialogAccessibility(Boolean(item), dialogPanelRef, onClose);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="vocab-detail-title"
-    >
-      <div
-        className="fixed inset-0 bg-navy-950/50 backdrop-blur-[2px]"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <AnimatePresence>
+      {item && (
+        <div
+          key={item.id}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="vocab-detail-title"
+        >
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 bg-navy-950/40 backdrop-blur-sm"
+            onClick={onClose}
+            aria-hidden="true"
+          />
 
-      <div className="relative z-10 w-full max-w-lg rounded-2xl border border-border bg-surface p-6 lp-shadow-md space-y-5">
+          <motion.div
+            ref={dialogPanelRef}
+            tabIndex={-1}
+            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            transition={SPRING_SMOOTH}
+            className="relative z-10 w-full max-w-lg rounded-2xl border border-border bg-surface/95 backdrop-blur-md p-6 lp-shadow-md space-y-5"
+          >
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -171,18 +177,20 @@ export function VocabularyDetailModal({
               <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
               Tandai Dipelajari
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={status === "mastered" ? "accent" : "primary"}
-              onClick={() => onChangeStatus(item.id, "mastered")}
-            >
-              <BookCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              Sudah Dikuasai
-            </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={status === "mastered" ? "accent" : "primary"}
+                onClick={() => onChangeStatus(item.id, "mastered")}
+              >
+                <BookCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                Sudah Dikuasai
+              </Button>
+            </div>
           </div>
+          </motion.div>
         </div>
-      </div>
-    </div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { STARTER_LESSONS } from "@/data/lessons/starterLessons";
 import type {
   DailyPlanTemplateItem,
   LearningProgressState,
@@ -14,6 +15,7 @@ import {
   LEARNING_STORAGE_KEY,
   applyOnboardingProfile,
   clearLearningProgress,
+  clearTodayActivities,
   completeLessonProgress,
   createDefaultProgressState,
   deleteCustomVocabulary,
@@ -22,6 +24,8 @@ import {
   getTodayCompletedPlanItemIds,
   getTodayDateKey,
   getTodayMinutes,
+  getTodayPlanItemCounts,
+  getTodaySkillBreakdown,
   isBrowserStorageAvailable,
   loadLearningProgress,
   recordDailyPlanActivity,
@@ -34,8 +38,10 @@ import {
   saveWritingDraft,
   setVocabularyMastery,
   startLessonProgress,
+  undoLatestDailyPlanActivity,
   updateDailyTargetMinutes,
   updateLearnerProfile,
+  updateStartingLevel,
   type LoadLearningProgressResult,
 } from "@/lib/storage/learningStorage";
 
@@ -154,10 +160,32 @@ export function useLearningProgress() {
     [persist]
   );
 
+  const setStartingLevel = React.useCallback(
+    (level: StarterLevel) => {
+      const current = getClientSnapshot().state;
+      const next = updateStartingLevel(current, level);
+      persist(next);
+    },
+    [persist]
+  );
+
   const logDailyPlanStep = React.useCallback(
     (item: DailyPlanTemplateItem) => {
       const current = getClientSnapshot().state;
       const next = recordDailyPlanActivity(current, item);
+      persist(next);
+    },
+    [persist]
+  );
+
+  const undoDailyPlanStep = React.useCallback(
+    (planItemId: string) => {
+      const current = getClientSnapshot().state;
+      const next = undoLatestDailyPlanActivity(
+        current,
+        planItemId,
+        getTodayDateKey()
+      );
       persist(next);
     },
     [persist]
@@ -295,6 +323,12 @@ export function useLearningProgress() {
     [persist]
   );
 
+  const resetTodayProgress = React.useCallback(() => {
+    const current = getClientSnapshot().state;
+    const next = clearTodayActivities(current, getTodayDateKey());
+    persist(next);
+  }, [persist]);
+
   const resetProgress = React.useCallback(() => {
     clearLearningProgress();
     setStorageError(null);
@@ -305,7 +339,9 @@ export function useLearningProgress() {
   const todayKey = isHydrated ? getTodayDateKey() : "1970-01-01";
   const todayMinutes = getTodayMinutes(state, todayKey);
   const todayCompletedPlanIds = getTodayCompletedPlanItemIds(state, todayKey);
-  const skillStats = getSkillStatsMap(state);
+  const todayPlanItemCounts = getTodayPlanItemCounts(state, todayKey);
+  const todaySkillBreakdown = getTodaySkillBreakdown(state, todayKey);
+  const skillStats = getSkillStatsMap(state, STARTER_LESSONS);
 
   const vocabValues = Object.values(state.vocabularyStatus);
   const masteredVocabCount = vocabValues.filter(
@@ -323,12 +359,16 @@ export function useLearningProgress() {
     todayKey,
     todayMinutes,
     todayCompletedPlanIds,
+    todayPlanItemCounts,
+    todaySkillBreakdown,
     skillStats,
     masteredVocabCount,
     learningVocabCount,
     completeOnboarding,
     setDailyTarget,
+    setStartingLevel,
     logDailyPlanStep,
+    undoDailyPlanStep,
     startLesson,
     completeLesson,
     setVocabularyStatus,
@@ -341,6 +381,7 @@ export function useLearningProgress() {
     addCustomVocabulary,
     removeCustomVocabulary,
     undoActivity,
+    resetTodayProgress,
     resetProgress,
   };
 }

@@ -2,18 +2,25 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   LEARNING_STORAGE_KEY,
+  MAX_STORED_ACTIVITIES,
   applyOnboardingProfile,
+  buildScaledDailyPlan,
   clearLearningProgress,
+  clearTodayActivities,
   completeLessonProgress,
   createDefaultProgressState,
   deleteCustomVocabulary,
   deleteWritingDraft,
   evaluateAnswerMatch,
   getLessonStatus,
+  getNextRecommendedLesson,
   getSkillStatsMap,
   getTodayCompletedPlanItemIds,
   getTodayDateKey,
   getTodayMinutes,
+  getTodayPlanItemCounts,
+  getTodaySkillBreakdown,
+  getTotalMinutesAllTime,
   getTopicQuizSummary,
   loadLearningProgress,
   recordDailyPlanActivity,
@@ -26,10 +33,14 @@ import {
   saveWritingDraft,
   setVocabularyMastery,
   startLessonProgress,
+  undoLatestDailyPlanActivity,
   updateDailyTargetMinutes,
   updateLearnerProfile,
+  updateStartingLevel,
+  validateAndNormalizeState,
   type StorageLike,
 } from "./learningStorage.ts";
+import type { LessonItem } from "../../types/learning";
 
 function createMemoryStorage(initial: Record<string, string> = {}): StorageLike {
   const store = new Map<string, string>(Object.entries(initial));
@@ -411,5 +422,267 @@ describe("learningStorage", () => {
     state = deleteCustomVocabulary(state, savedId);
     assert.equal(state.customVocabulary.length, 0);
     assert.equal(state.vocabularyStatus[savedId], undefined);
+  });
+
+  it("archives overflowed activity totals beyond 100 entries and computes completedLessonsCount", () => {
+    let state = createDefaultProgressState("2026-12-02T00:00:00.000Z");
+    const now = new Date(2026, 11, 5, 10, 0, 0);
+
+    for (let i = 0; i < MAX_STORED_ACTIVITIES + 5; i += 1) {
+      state = recordSkillPractice(
+        state,
+        {
+          skill: "listening",
+          title: `Listening #${i + 1}`,
+          durationMinutes: 4,
+        },
+        now
+      );
+    }
+
+    assert.equal(state.activities.length, MAX_STORED_ACTIVITIES);
+    assert.equal(getTotalMinutesAllTime(state), (MAX_STORED_ACTIVITIES + 5) * 4);
+
+    const normalized = validateAndNormalizeState(JSON.parse(JSON.stringify(state)));
+    assert.equal(normalized.valid, true);
+    assert.equal(
+      getTotalMinutesAllTime(normalized.state),
+      (MAX_STORED_ACTIVITIES + 5) * 4
+    );
+
+    state = completeLessonProgress(
+      state,
+      {
+        id: "lesson-grammar-1",
+        title: "To Be",
+        skill: "grammar",
+        estimatedMinutes: 10,
+      },
+      now
+    );
+
+    const stats = getSkillStatsMap(state, [
+      { id: "lesson-grammar-1", skill: "grammar" },
+      { id: "lesson-grammar-2", skill: "grammar" },
+    ]);
+    assert.equal(stats.listening.sessionsCount, MAX_STORED_ACTIVITIES + 5);
+    assert.equal(stats.listening.totalMinutes, (MAX_STORED_ACTIVITIES + 5) * 4);
+    assert.equal(stats.grammar.completedLessonsCount, 1);
+  });
+
+  it("counts and undoes latest daily plan entries safely for today only", () => {
+    let state = createDefaultProgressState("2026-12-02T00:00:00.000Z");
+    const yesterday = new Date(2026, 11, 7, 10, 0, 0);
+    const today = new Date(2026, 11, 8, 9, 0, 0);
+    const todayKey = getTodayDateKey(today);
+
+    const vocabItem = {
+      id: "daily-vocab",
+      title: "Vocabulary review",
+      skill: "vocabulary" as const,
+      defaultMinutes: 5,
+    };
+
+    state = recordDailyPlanActivity(state, vocabItem, yesterday);
+    state = recordDailyPlanActivity(state, vocabItem, today);
+    state = recordDailyPlanActivity(state, vocabItem, today);
+
+    assert.deepEqual(getTodayPlanItemCounts(state, todayKey), {
+      "daily-vocab": 2,
+    });
+    assert.equal(getTodayMinutes(state, todayKey), 10);
+
+    // First undo removes one of today's entries (2 -> 1)
+    state = undoLatestDailyPlanActivity(state, "daily-vocab", todayKey);
+    assert.deepEqual(getTodayPlanItemCounts(state, todayKey), {
+      "daily-vocab": 1,
+    });
+    assert.equal(getTodayMinutes(state, todayKey), 5);
+
+    // Second undo removes the remaining entry for today (1 -> 0)
+    state = undoLatestDailyPlanActivity(state, "daily-vocab", todayKey);
+    assert.deepEqual(getTodayPlanItemCounts(state, todayKey), {});
+    assert.equal(getTodayMinutes(state, todayKey), 0);
+
+    // Third undo is a no-op and keeps yesterday's entry intact
+    state = undoLatestDailyPlanActivity(state, "daily-vocab", todayKey);
+    assert.equal(state.activities.length, 1);
+    assert.equal(state.activities[0].dateKey, getTodayDateKey(yesterday));
+  });
+
+  it("scales daily plan durations proportionally to match target minutes", () => {
+    const baseTemplate = [
+      { id: "daily-vocab", title: "Vocabulary", skill: "vocabulary" as const, defaultMinutes: 5, description: "", href: "/vocabulary" },
+      { id: "daily-grammar", title: "Grammar", skill: "grammar" as const, defaultMinutes: 7, description: "", href: "/grammar" },
+      { id: "daily-listening", title: "Listening", skill: "listening" as const, defaultMinutes: 6, description: "", href: "/listening" },
+      { id: "daily-speaking", title: "Speaking", skill: "speaking" as const, defaultMinutes: 7, description: "", href: "/speaking" },
+      { id: "daily-writing", title: "Writing", skill: "writing" as const, defaultMinutes: 5, description: "", href: "/writing" },
+    ];
+
+    for (const target of [15, 30, 45, 60]) {
+      const scaled = buildScaledDailyPlan(baseTemplate, target);
+      const sum = scaled.reduce((acc, item) => acc + item.defaultMinutes, 0);
+      assert.equal(sum, target);
+      assert.ok(scaled.every((item) => item.defaultMinutes >= 1));
+    }
+
+    assert.deepEqual(
+      buildScaledDailyPlan(baseTemplate, 15).map((i) => i.defaultMinutes),
+      [2, 4, 3, 4, 2]
+    );
+    assert.deepEqual(
+      buildScaledDailyPlan(baseTemplate, 60).map((i) => i.defaultMinutes),
+      [10, 14, 12, 14, 10]
+    );
+  });
+
+  it("separates auto module minutes from manual daily_plan logs and keeps quiz logs safe on undo", () => {
+    let state = createDefaultProgressState("2026-12-02T00:00:00.000Z");
+    const today = new Date(2026, 11, 9, 9, 0, 0);
+    const todayKey = getTodayDateKey(today);
+
+    state = recordQuizAttempt(
+      state,
+      {
+        lessonId: "alphabet-basic-expressions",
+        skill: "grammar",
+        title: "Kuis Grammar",
+        score: 5,
+        totalQuestions: 5,
+        durationMinutes: 8,
+      },
+      today
+    );
+
+    const breakdownAfterQuiz = getTodaySkillBreakdown(state, todayKey);
+    assert.equal(breakdownAfterQuiz.grammar.autoMinutes, 8);
+    assert.equal(breakdownAfterQuiz.grammar.manualMinutes, 0);
+    assert.equal(breakdownAfterQuiz.grammar.manualCount, 0);
+
+    // Undo on daily-grammar must NOT delete the quiz activity
+    state = undoLatestDailyPlanActivity(state, "daily-grammar", todayKey);
+    assert.equal(state.activities.length, 1);
+    assert.equal(getTodaySkillBreakdown(state, todayKey).grammar.autoMinutes, 8);
+
+    // Add manual daily plan entry on top, then undo removes only manual
+    state = recordDailyPlanActivity(
+      state,
+      { id: "daily-grammar", title: "Grammar", skill: "grammar", defaultMinutes: 4 },
+      today
+    );
+    assert.equal(getTodaySkillBreakdown(state, todayKey).grammar.totalMinutes, 12);
+    assert.equal(getTodaySkillBreakdown(state, todayKey).grammar.manualCount, 1);
+
+    state = undoLatestDailyPlanActivity(state, "daily-grammar", todayKey);
+    assert.equal(getTodaySkillBreakdown(state, todayKey).grammar.totalMinutes, 8);
+    assert.equal(getTodaySkillBreakdown(state, todayKey).grammar.manualCount, 0);
+    assert.equal(getTodaySkillBreakdown(state, todayKey).grammar.autoMinutes, 8);
+  });
+
+  it("clears only today's activities while keeping historical days and lessons", () => {
+    let state = createDefaultProgressState("2026-12-01T00:00:00.000Z");
+    const yesterday = new Date(2026, 11, 8, 18, 0, 0);
+    const today = new Date(2026, 11, 9, 9, 0, 0);
+    const todayKey = getTodayDateKey(today);
+
+    state = recordDailyPlanActivity(
+      state,
+      { id: "daily-vocab", title: "Vocab", skill: "vocabulary", defaultMinutes: 5 },
+      yesterday
+    );
+    state = recordDailyPlanActivity(
+      state,
+      { id: "daily-vocab", title: "Vocab", skill: "vocabulary", defaultMinutes: 5 },
+      today
+    );
+    state = completeLessonProgress(
+      state,
+      {
+        id: "pre-a1-alphabet-greetings",
+        title: "Alphabet & Greetings",
+        skill: "speaking",
+        estimatedMinutes: 10,
+      },
+      yesterday
+    );
+
+    assert.equal(state.activities.length, 3);
+    assert.equal(getTodayMinutes(state, todayKey), 5);
+
+    const cleared = clearTodayActivities(state, todayKey);
+    assert.equal(getTodayMinutes(cleared, todayKey), 0);
+    assert.equal(cleared.activities.length, 2);
+    assert.deepEqual(cleared.completedLessonIds, ["pre-a1-alphabet-greetings"]);
+  });
+
+  it("unlocks entry lessons for chosen CEFR level and recommends level-appropriate lessons", () => {
+    const makeLesson = (
+      id: string,
+      order: number,
+      level: LessonItem["level"],
+      prerequisiteIds: string[]
+    ): LessonItem => ({
+      id,
+      order,
+      title: id,
+      level,
+      skill: "grammar",
+      estimatedMinutes: 10,
+      description: "",
+      learningObjective: "",
+      prerequisiteIds,
+      sections: [],
+      quickChecks: [],
+    });
+
+    const sampleLessons: LessonItem[] = [
+      makeLesson("pre-a1-alphabet-greetings", 1, "Pre-A1", []),
+      makeLesson("pre-a1-to-be", 4, "Pre-A1", ["pre-a1-alphabet-greetings"]),
+      makeLesson("a1-nouns-articles-numbers", 5, "A1", ["pre-a1-to-be"]),
+      makeLesson("a1-daily-routines", 6, "A1", ["a1-nouns-articles-numbers"]),
+      makeLesson("b1-present-perfect", 9, "B1", []),
+    ];
+
+    let state = createDefaultProgressState("2026-12-09T00:00:00.000Z");
+
+    // Pre-A1 user: A1 entry stays locked behind Pre-A1
+    assert.equal(
+      getLessonStatus(sampleLessons[2], state, sampleLessons),
+      "locked"
+    );
+    assert.equal(
+      getNextRecommendedLesson(sampleLessons, state)?.id,
+      "pre-a1-alphabet-greetings"
+    );
+
+    // Switch to A1: A1 entry unlocks, same-level sequential stays locked
+    state = updateStartingLevel(state, "A1");
+    assert.equal(
+      getLessonStatus(sampleLessons[2], state, sampleLessons),
+      "available"
+    );
+    assert.equal(
+      getLessonStatus(sampleLessons[3], state, sampleLessons),
+      "locked"
+    );
+    assert.equal(
+      getNextRecommendedLesson(sampleLessons, state)?.id,
+      "a1-nouns-articles-numbers"
+    );
+
+    // Even if Pre-A1 lesson was opened, switching to B1 recommends B1
+    state = startLessonProgress(state, "pre-a1-alphabet-greetings");
+    state = updateStartingLevel(state, "B1");
+    assert.equal(
+      getNextRecommendedLesson(sampleLessons, state)?.id,
+      "b1-present-perfect"
+    );
+
+    // Once B1 is completed, falls back cleanly to earlier unfinished lessons
+    state = completeLessonProgress(state, sampleLessons[4]);
+    assert.equal(
+      getNextRecommendedLesson(sampleLessons, state)?.id,
+      "pre-a1-alphabet-greetings"
+    );
   });
 });

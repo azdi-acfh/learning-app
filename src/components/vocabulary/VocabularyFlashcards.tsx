@@ -9,6 +9,8 @@ import {
   RotateCcw,
   Volume2,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { EASE_OUT_EXPO, SPRING_SMOOTH } from "@/lib/ui/motionPresets";
 import type { VocabularyItem, VocabularyMasteryStatus } from "@/types/learning";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -180,59 +182,89 @@ export function VocabularyFlashcards({
           </CardHeader>
 
           <CardContent className="space-y-5">
-            <div className="rounded-2xl border border-border bg-surface-subtle/50 p-6 sm:p-10 text-center space-y-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                {isFlipped ? "Arti & Contoh Kalimat" : "Kata Bahasa Inggris"}
-              </p>
-
-              {!isFlipped ? (
-                <div className="space-y-3">
-                  <h3 className="font-display text-3xl sm:text-4xl font-bold text-navy-900">
-                    {currentCard.word}
-                  </h3>
-                  <p className="text-sm text-ink-muted">
-                    Panduan baca: /{currentCard.pronunciationHint}/
-                  </p>
-                  {speechSupported && (
-                    <div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => speakEnglishPhrase(currentCard.word)}
-                      >
-                        <Volume2 className="h-4 w-4" aria-hidden="true" />
-                        Dengarkan
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-3 max-w-lg mx-auto">
-                  <h3 className="font-display text-2xl sm:text-3xl font-bold text-navy-900">
-                    {currentCard.indonesianMeaning}
-                  </h3>
-                  <div className="rounded-xl border border-border bg-surface p-4 text-left space-y-1">
-                    <p className="font-display text-sm font-semibold text-navy-900">
-                      {currentCard.exampleSentence}
-                    </p>
-                    <p className="text-xs text-ink-secondary">
-                      {currentCard.exampleTranslation}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <div className="pt-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setIsFlipped((prev) => !prev)}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={currentCard.id}
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -16 }}
+                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                className="lp-perspective"
+              >
+                <motion.div
+                  animate={{ rotateY: isFlipped ? 180 : 0 }}
+                  transition={SPRING_SMOOTH}
+                  style={{ transformStyle: "preserve-3d" }}
+                  className="grid"
                 >
-                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                  {isFlipped ? "Lihat Kata" : "Balik Kartu"}
-                </Button>
-              </div>
+                  {/* Front Face */}
+                  <div
+                    aria-hidden={isFlipped}
+                    className="lp-flip-face rounded-2xl border border-border bg-surface-subtle/50 p-6 sm:p-10 text-center flex flex-col items-center justify-center space-y-4 min-h-[220px]"
+                  >
+                    <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                      Kata Bahasa Inggris
+                    </p>
+                    <div className="space-y-3">
+                      <h3 className="font-display text-3xl sm:text-4xl font-bold text-navy-900">
+                        {currentCard.word}
+                      </h3>
+                      <p className="text-sm text-ink-muted">
+                        Panduan baca: /{currentCard.pronunciationHint}/
+                      </p>
+                      {speechSupported && (
+                        <div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            tabIndex={isFlipped ? -1 : 0}
+                            disabled={isFlipped}
+                            onClick={() => speakEnglishPhrase(currentCard.word)}
+                          >
+                            <Volume2 className="h-4 w-4" aria-hidden="true" />
+                            Dengarkan
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Back Face */}
+                  <div
+                    aria-hidden={!isFlipped}
+                    className="lp-flip-face lp-flip-back rounded-2xl border border-accent-100 bg-surface-subtle/60 p-6 sm:p-10 text-center flex flex-col items-center justify-center space-y-4 min-h-[220px]"
+                  >
+                    <p className="text-xs font-semibold uppercase tracking-wider text-accent-700">
+                      Arti &amp; Contoh Kalimat
+                    </p>
+                    <div className="space-y-3 max-w-lg mx-auto w-full">
+                      <h3 className="font-display text-2xl sm:text-3xl font-bold text-navy-900">
+                        {currentCard.indonesianMeaning}
+                      </h3>
+                      <div className="rounded-xl border border-border bg-surface p-4 text-left space-y-1">
+                        <p className="font-display text-sm font-semibold text-navy-900">
+                          {currentCard.exampleSentence}
+                        </p>
+                        <p className="text-xs text-ink-secondary">
+                          {currentCard.exampleTranslation}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              </motion.div>
+            </AnimatePresence>
+
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setIsFlipped((prev) => !prev)}
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                {isFlipped ? "Lihat Kata" : "Balik Kartu"}
+              </Button>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3">

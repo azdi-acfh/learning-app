@@ -101,7 +101,11 @@ function getReadinessLabel(percent: number): {
   };
 }
 
-export function ToeflSimulationClient() {
+export function ToeflSimulationClient({
+  embedded = false,
+}: {
+  embedded?: boolean;
+} = {}) {
   const { state, isHydrated, recordQuizResult } = useLearningProgress();
 
   const [quizCount, setQuizCount] = React.useState<SimCountOption>(10);
@@ -131,6 +135,7 @@ export function ToeflSimulationClient() {
   }, []);
 
   const [timerRunning, setTimerRunning] = React.useState(false);
+  const [timerExpired, setTimerExpired] = React.useState(false);
   const [secondsLeft, setSecondsLeft] = React.useState(480); // 8 minutes for 10 questions
 
   React.useEffect(() => {
@@ -139,6 +144,7 @@ export function ToeflSimulationClient() {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           setTimerRunning(false);
+          setTimerExpired(true);
           return 0;
         }
         return prev - 1;
@@ -183,6 +189,7 @@ export function ToeflSimulationClient() {
 
   const resetTimerForCount = (count: SimCountOption) => {
     setTimerRunning(false);
+    setTimerExpired(false);
     setSecondsLeft(count === 10 ? 480 : 240);
   };
 
@@ -253,7 +260,7 @@ export function ToeflSimulationClient() {
         startNewLocalSimulation(
           quizCount,
           data.error ??
-            "Generator AI sedang tidak tersedia; menggunakan simulasi acak dari bank 220 soal lokal."
+            `Generator AI sedang tidak tersedia; menggunakan simulasi acak dari bank ${totalBankCount} soal lokal.`
         );
       }
     } catch {
@@ -307,6 +314,7 @@ export function ToeflSimulationClient() {
     );
 
     setTimerRunning(false);
+    setTimerExpired(false);
     setValidationMessage(null);
     setHighlightedMissingId(null);
     setPendingScrollTarget(null);
@@ -318,7 +326,7 @@ export function ToeflSimulationClient() {
       score,
       totalQuestions: questions.length,
       durationMinutes: quizCount === 10 ? 8 : 4,
-      path: "/grammar/toefl-simulation",
+      path: embedded ? "/toefl" : "/grammar/toefl-simulation",
     });
   };
 
@@ -368,15 +376,17 @@ export function ToeflSimulationClient() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link
-          href="/grammar"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-navy-900"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Kembali ke Grammar Academy
-        </Link>
-      </div>
+      {!embedded && (
+        <div>
+          <Link
+            href="/grammar"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-navy-900"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Kembali ke Grammar Academy
+          </Link>
+        </div>
+      )}
 
       <Card variant="navy">
         <CardContent className="p-6 sm:p-8 space-y-3">
@@ -423,12 +433,13 @@ export function ToeflSimulationClient() {
               <span
                 className={cn(
                   "font-mono text-sm font-bold",
-                  secondsLeft <= 60 && timerRunning
+                  (secondsLeft <= 60 && timerRunning) || timerExpired
                     ? "text-error"
                     : "text-navy-900"
                 )}
               >
                 {formatTimer(secondsLeft)}
+                {timerExpired ? " • Habis" : ""}
               </span>
               <Button
                 type="button"
@@ -476,7 +487,7 @@ export function ToeflSimulationClient() {
                 onClick={() =>
                   startNewLocalSimulation(
                     quizCount,
-                    `Paket acak baru (${quizCount} soal) diambil dari bank 220 soal lokal.`
+                    `Paket acak baru (${quizCount} soal) diambil dari bank ${totalBankCount} soal lokal.`
                   )
                 }
               >
@@ -504,6 +515,22 @@ export function ToeflSimulationClient() {
               </Button>
             </div>
           </div>
+
+          {timerExpired && !submitted && (
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-xl border border-warning-border bg-warning-bg px-3.5 py-2.5 text-xs font-medium text-navy-900"
+            >
+              <AlertCircle
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning"
+                aria-hidden="true"
+              />
+              <span>
+                Waktu simulasi telah habis! Kamu tetap bisa melengkapi atau
+                meninjau jawaban, lalu klik &ldquo;Periksa Hasil Simulasi&rdquo;.
+              </span>
+            </div>
+          )}
 
           {statusNotice && (
             <div className="flex items-start gap-2 rounded-xl border border-accent-500/25 bg-accent-50/70 px-3.5 py-2.5 text-xs text-navy-900">

@@ -1,18 +1,24 @@
 "use client";
 
+import * as React from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, BookOpen, CheckCircle2, Clock } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { DAILY_PLAN_TEMPLATE } from "@/data/curriculum";
 import { STARTER_LESSONS } from "@/data/lessons/starterLessons";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
-import { getLessonStatus } from "@/lib/storage/learningStorage";
+import {
+  buildScaledDailyPlan,
+  getNextRecommendedLesson,
+} from "@/lib/storage/learningStorage";
+import { computeToeflTrackReadinessSummary } from "@/lib/toefl/toeflIbtUtils";
+import { computeToeflOverviewStats } from "@/lib/toefl/toeflReadingUtils";
+import { DailyMomentumCard } from "@/components/dashboard/DailyMomentumCard";
 import { DailyPlanCard } from "@/components/dashboard/DailyPlanCard";
-import { LearningPathPreview } from "@/components/dashboard/LearningPathPreview";
+import { DashboardRecentCard } from "@/components/dashboard/DashboardRecentCard";
+import { DashboardResetModal } from "@/components/dashboard/DashboardResetModal";
 import { OnboardingEmptyState } from "@/components/dashboard/OnboardingEmptyState";
-import { RecentActivityCard } from "@/components/dashboard/RecentActivityCard";
-import { SkillProgressCard } from "@/components/dashboard/SkillProgressCard";
 import { WelcomeHero } from "@/components/dashboard/WelcomeHero";
-import { Card, CardContent } from "@/components/ui/Card";
+import { SkillBalanceChart } from "@/components/progress/SkillBalanceChart";
 
 export function DashboardClient() {
   const router = useRouter();
@@ -21,42 +27,58 @@ export function DashboardClient() {
     isHydrated,
     recoveredFromInvalidData,
     storageError,
+    todayKey,
     todayMinutes,
-    todayCompletedPlanIds,
+    todaySkillBreakdown,
     skillStats,
     masteredVocabCount,
+    learningVocabCount,
     completeOnboarding,
     setDailyTarget,
-    logDailyPlanStep,
+    setStartingLevel,
     undoActivity,
+    resetTodayProgress,
     resetProgress,
   } = useLearningProgress();
+  const [isResetModalOpen, setIsResetModalOpen] = React.useState(false);
+
+  const scaledDailyPlan = React.useMemo(
+    () =>
+      buildScaledDailyPlan(
+        DAILY_PLAN_TEMPLATE,
+        state.profile.dailyTargetMinutes
+      ),
+    [state.profile.dailyTargetMinutes]
+  );
 
   if (!isHydrated) {
     return (
-      <div className="space-y-6" aria-busy="true" aria-label="Memuat dashboard">
+      <div className="space-y-5" aria-busy="true" aria-label="Memuat dashboard">
         <div className="h-44 animate-pulse rounded-2xl bg-surface-subtle border border-border" />
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="h-24 animate-pulse rounded-2xl bg-surface-subtle border border-border" />
-          <div className="h-24 animate-pulse rounded-2xl bg-surface-subtle border border-border" />
-          <div className="h-24 animate-pulse rounded-2xl bg-surface-subtle border border-border" />
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-7 h-80 animate-pulse rounded-2xl bg-surface-subtle border border-border" />
+          <div className="lg:col-span-5 h-80 animate-pulse rounded-2xl bg-surface-subtle border border-border" />
         </div>
-        <div className="h-72 animate-pulse rounded-2xl bg-surface-subtle border border-border" />
       </div>
     );
   }
 
-  const recommendedNextStep =
-    DAILY_PLAN_TEMPLATE.find((item) => !todayCompletedPlanIds.has(item.id)) ??
-    DAILY_PLAN_TEMPLATE[0];
-
-  const activeOrNextLesson =
-    STARTER_LESSONS.find(
-      (lesson) => getLessonStatus(lesson, state) === "in_progress"
-    ) ??
-    STARTER_LESSONS.find(
-      (lesson) => getLessonStatus(lesson, state) === "available"
-    );
+  const activeOrNextLesson = getNextRecommendedLesson(STARTER_LESSONS, state);
+  const hasTodayActivities = state.activities.some(
+    (entry) => entry.dateKey === todayKey
+  );
+  const toeflItpSummary = computeToeflTrackReadinessSummary(
+    computeToeflOverviewStats(state.quizAttempts, "itp"),
+    "itp"
+  );
+  const toeflIbtSummary = computeToeflTrackReadinessSummary(
+    computeToeflOverviewStats(state.quizAttempts, "ibt"),
+    "ibt"
+  );
+  const primaryToeflSummary =
+    toeflIbtSummary.completedSections > toeflItpSummary.completedSections
+      ? toeflIbtSummary
+      : toeflItpSummary;
 
   const handleContinueLearning = () => {
     if (activeOrNextLesson) {
@@ -68,7 +90,7 @@ export function DashboardClient() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {recoveredFromInvalidData && (
         <div
           role="status"
@@ -101,91 +123,88 @@ export function DashboardClient() {
       {!state.profile.onboardingCompleted ? (
         <OnboardingEmptyState onComplete={completeOnboarding} />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
+          {/* Row 1: Editorial Navy Hero + 4-Metric Strip */}
           <WelcomeHero
             profile={state.profile}
             todayMinutes={todayMinutes}
             completedLessonsCount={state.completedLessonIds.length}
-            recommendedNextStep={recommendedNextStep}
+            totalLessonsCount={STARTER_LESSONS.length}
+            masteredVocabCount={masteredVocabCount}
+            learningVocabCount={learningVocabCount}
+            nextLessonTitle={
+              activeOrNextLesson
+                ? `${activeOrNextLesson.order}. ${activeOrNextLesson.title} (${activeOrNextLesson.level})`
+                : undefined
+            }
+            toeflSummary={primaryToeflSummary}
+            onChangeTargetMinutes={setDailyTarget}
+            onChangeStartingLevel={setStartingLevel}
+            onOpenResetModal={() => setIsResetModalOpen(true)}
             onContinueLearning={handleContinueLearning}
           />
 
-          <section
-            aria-label="Ringkasan progress nyata"
-            className="grid gap-4 sm:grid-cols-3"
-          >
-            <Card>
-              <CardContent className="flex items-center gap-3.5 p-5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-50 text-accent-700">
-                  <Clock className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-ink-muted">
-                    Belajar Hari Ini
-                  </p>
-                  <p className="font-display text-lg font-bold text-navy-900 tabular-nums">
-                    {todayMinutes} / {state.profile.dailyTargetMinutes} menit
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="flex items-center gap-3.5 p-5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-success-bg text-success">
-                  <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-ink-muted">
-                    Lesson Selesai
-                  </p>
-                  <p className="font-display text-lg font-bold text-navy-900 tabular-nums">
-                    {state.completedLessonIds.length} / {STARTER_LESSONS.length}{" "}
-                    lesson
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="flex items-center gap-3.5 p-5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy-100 text-navy-900">
-                  <BookOpen className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-ink-muted">
-                    Kosakata Dikuasai
-                  </p>
-                  <p className="font-display text-lg font-bold text-navy-900 tabular-nums">
-                    {masteredVocabCount} kata
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          </section>
-
-          <DailyPlanCard
-            dailyTargetMinutes={state.profile.dailyTargetMinutes}
+          <DashboardResetModal
+            isOpen={isResetModalOpen}
+            hasTodayActivities={hasTodayActivities}
             todayMinutes={todayMinutes}
-            completedPlanIds={todayCompletedPlanIds}
-            onChangeTargetMinutes={setDailyTarget}
-            onLogPlanItem={logDailyPlanStep}
+            completedLessonsCount={state.completedLessonIds.length}
+            state={state}
+            onClose={() => setIsResetModalOpen(false)}
+            onResetToday={resetTodayProgress}
+            onResetAll={resetProgress}
           />
 
-          <div className="grid gap-6 lg:grid-cols-2">
-            <SkillProgressCard skillStats={skillStats} />
-            <LearningPathPreview
-              startingLevel={state.profile.startingLevel}
-              completedLessonIds={state.completedLessonIds}
-              inProgressLessonIds={state.inProgressLessonIds}
-            />
+          {/* Row 2: Daily Routine + 7-Day Momentum & Adaptive Focus Radar */}
+          <div className="grid gap-5 lg:grid-cols-12 items-stretch">
+            <div className="lg:col-span-7">
+              <DailyPlanCard
+                dailyTargetMinutes={state.profile.dailyTargetMinutes}
+                todayMinutes={todayMinutes}
+                planItems={scaledDailyPlan}
+                todaySkillBreakdown={todaySkillBreakdown}
+              />
+            </div>
+
+            <div className="lg:col-span-5">
+              <DailyMomentumCard
+                activities={state.activities}
+                dailyTargetMinutes={state.profile.dailyTargetMinutes}
+                todayKey={todayKey}
+                startingLevel={state.profile.startingLevel}
+                skillStats={skillStats}
+                toeflItpSummary={toeflItpSummary}
+                toeflIbtSummary={toeflIbtSummary}
+              />
+            </div>
           </div>
 
-          <RecentActivityCard
-            activities={state.activities}
-            onUndoActivity={undoActivity}
-            onResetAllProgress={resetProgress}
-          />
+          {/* Row 3: Compact 7-Skill Distribution Chart + Unified Recent Quiz & Activity Card */}
+          <div className="grid gap-5 lg:grid-cols-12 items-stretch">
+            <div className="lg:col-span-7">
+              <SkillBalanceChart
+                skillStats={skillStats}
+                referenceMinutes={Math.max(
+                  30,
+                  state.profile.dailyTargetMinutes
+                )}
+                title="Distribusi 7 Keterampilan"
+                description="Rekap durasi dan sesi latihan nyata di semua modul."
+                badgeLabel="Semua Waktu"
+                showQuizCount
+                showBreakdownGrid={false}
+                className="h-full"
+              />
+            </div>
+
+            <div className="lg:col-span-5">
+              <DashboardRecentCard
+                state={state}
+                todayKey={todayKey}
+                onUndoActivity={undoActivity}
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>

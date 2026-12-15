@@ -38,8 +38,9 @@ export function VocabularyCard({
 
   return (
     <Card
+      interactive
       className={cn(
-        "flex flex-col justify-between transition-colors",
+        "flex flex-col justify-between",
         status === "mastered" && "border-success-border/80 bg-success-bg/15",
         status === "learning" && "border-warning-border/80"
       )}

@@ -3,11 +3,13 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  ListChecks,
   Lock,
   PlayCircle,
   RotateCcw,
 } from "lucide-react";
 import { getSkillMetadata } from "@/data/curriculum";
+import { getProgramForLevel } from "@/lib/learning/lessonPracticeUtils";
 import type { LessonItem, LessonStatus } from "@/types/learning";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Card, CardContent } from "@/components/ui/Card";
@@ -35,13 +37,15 @@ export function LessonCard({
   prerequisiteTitles,
 }: LessonCardProps) {
   const skillMeta = getSkillMetadata(lesson.skill);
+  const program = getProgramForLevel(lesson.level);
   const statusMeta = STATUS_META[status];
   const isLocked = status === "locked";
 
   return (
     <Card
       className={cn(
-        "transition-colors",
+        "transition-all duration-200 ease-out",
+        !isLocked && "hover:-translate-y-0.5 hover:lp-shadow-sm hover:border-border-strong",
         status === "in_progress" && "border-accent-500/60 ring-1 ring-accent-500/20",
         status === "completed" && "border-success-border/80",
         isLocked && "bg-surface-subtle/50"
@@ -75,6 +79,7 @@ export function LessonCard({
                   {lesson.title}
                 </h3>
                 <Badge variant="navy">{lesson.level}</Badge>
+                <Badge variant="accent">{program.code}</Badge>
                 {skillMeta && <Badge variant="neutral">{skillMeta.label}</Badge>}
                 <Badge variant={statusMeta.variant} dot>
                   {statusMeta.label}
@@ -89,6 +94,10 @@ export function LessonCard({
                 <span className="inline-flex items-center gap-1">
                   <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                   Estimasi {lesson.estimatedMinutes} menit
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+                  {lesson.quickChecks.length} soal latihan
                 </span>
                 {isLocked && prerequisiteTitles.length > 0 && (
                   <span className="text-warning font-medium">
@@ -109,17 +118,17 @@ export function LessonCard({
               <Link
                 href={`/learning-path/${lesson.id}`}
                 className={cn(
-                  "inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium transition-colors",
+                  "group inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium transition-all duration-150 ease-out hover:-translate-y-px active:scale-[0.98] active:translate-y-0",
                   status === "completed"
                     ? "border border-border-strong bg-surface text-navy-900 hover:bg-surface-subtle"
                     : status === "in_progress"
-                    ? "bg-accent-600 text-white hover:bg-accent-700"
-                    : "bg-navy-900 text-white hover:bg-navy-800"
+                    ? "bg-accent-600 text-white hover:bg-accent-700 hover:lp-shadow-sm"
+                    : "bg-navy-900 text-white hover:bg-navy-800 hover:lp-shadow-sm"
                 )}
               >
                 {status === "completed" ? (
                   <>
-                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    <RotateCcw className="h-4 w-4 transition-transform duration-200 group-hover:-rotate-45" aria-hidden="true" />
                     Tinjau Ulang
                   </>
                 ) : status === "in_progress" ? (
@@ -129,8 +138,8 @@ export function LessonCard({
                   </>
                 ) : (
                   <>
-                    Mulai Lesson
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    Mulai Unit
+                    <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
                   </>
                 )}
               </Link>

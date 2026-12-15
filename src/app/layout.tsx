@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { AppShell } from "@/components/layout/AppShell";
 import "./globals.css";
@@ -15,14 +15,38 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f8f7f4" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1220" },
+  ],
+};
+
 export const metadata: Metadata = {
   title: {
     default: "LingoPath — Personal English Learning",
     template: "%s | LingoPath",
   },
   description:
-    "Learn step by step. Practice every day. Grow with confidence. Pendamping belajar bahasa Inggris personal dari tingkat pemula.",
+    "Pendamping belajar bahasa Inggris personal berbasis kurikulum terstruktur Pre-A1 hingga C2 lengkap dengan Studio Harian dan Simulasi TOEFL ITP & iBT.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "LingoPath",
+  },
+  openGraph: {
+    title: "LingoPath — Personal English Learning",
+    description:
+      "Belajar bahasa Inggris bertahap dari Pre-A1 hingga C2 dengan Speaking, Writing, Listening, Reading, dan TOEFL Prep Center.",
+    locale: "id_ID",
+    type: "website",
+  },
 };
+
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("lingopath_theme_v1");if(t==="dark"){document.documentElement.classList.add("dark");document.documentElement.style.colorScheme="dark";}else{document.documentElement.style.colorScheme="light";}}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -32,8 +56,13 @@ export default function RootLayout({
   return (
     <html
       lang="id"
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
       className={`${inter.variable} ${plusJakartaSans.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="font-sans antialiased">
         <AppShell>{children}</AppShell>
       </body>

@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
+import { motion } from "motion/react";
 import {
+  BookOpen,
   Globe,
   Layers,
   ListFilter,
@@ -30,11 +32,14 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { ModuleHeroCard } from "@/components/ui/ModuleHeroCard";
 import {
   PaginationBar,
   paginateItems,
 } from "@/components/ui/PaginationBar";
 import { Select } from "@/components/ui/Select";
+import { PANEL_TRANSITION } from "@/lib/ui/motionPresets";
+import { cn } from "@/lib/utils/cn";
 
 type ViewMode = "list" | "flashcards";
 type LevelFilter = "ALL" | StarterLevel;
@@ -202,60 +207,71 @@ export function VocabularyClient() {
 
   return (
     <div className="space-y-6">
-      <Card variant="elevated">
-        <CardContent className="p-5 sm:p-6 space-y-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1">
-              <h2 className="font-display text-xl font-bold text-navy-900">
-                Vocabulary & Universal Dictionary (Pre-A1 — C2)
-              </h2>
-              <p className="text-sm text-ink-secondary">
-                Jelajahi kosakata terkurasi hingga idiom C2, atau cari kata apa
-                pun via Bank Kata Lokal & Kamus Online lalu simpan ke Flashcard.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <Button
-                type="button"
-                size="sm"
-                variant={viewMode === "list" ? "primary" : "outline"}
-                onClick={() => setViewMode("list")}
-              >
-                <ListFilter className="h-4 w-4" aria-hidden="true" />
-                Daftar Kata
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={viewMode === "flashcards" ? "accent" : "outline"}
-                onClick={() => setViewMode("flashcards")}
-              >
-                <Layers className="h-4 w-4" aria-hidden="true" />
-                Mode Flashcard
-              </Button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Badge variant="success" dot>
-              Dikuasai: {masteredVocabCount}
+      <ModuleHeroCard
+        compact
+        badges={
+          <>
+            <Badge variant="indigo">
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              Bank Kosakata &amp; Kamus Universal
             </Badge>
-            <Badge variant="warning" dot>
-              Sedang Dipelajari: {learningVocabCount}
-            </Badge>
-            <Badge variant="neutral" dot>
-              Belum Dipelajari: {unseenCount}
-            </Badge>
-            <Badge variant="navy">Total: {totalCount} kata</Badge>
+            <Badge variant="glass">Total: {totalCount} kata</Badge>
             {state.customVocabulary.length > 0 && (
-              <Badge variant="accent">
+              <Badge variant="glass">
                 Kamus Pribadi: {state.customVocabulary.length}
               </Badge>
             )}
+          </>
+        }
+        title="Vocabulary & Universal Dictionary (Pre-A1 — C2)"
+        description="Jelajahi kosakata terkurasi hingga idiom C2, atau cari kata apa pun via Bank Kata Lokal & Kamus Online lalu simpan ke Flashcard."
+        actions={
+          <div
+            className="inline-flex rounded-xl border border-white/15 bg-white/10 p-1 shrink-0"
+            role="group"
+            aria-label="Mode tampilan kosakata"
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer",
+                viewMode === "list"
+                  ? "bg-white text-navy-900"
+                  : "text-slate-200 hover:text-white"
+              )}
+            >
+              <ListFilter className="h-3.5 w-3.5" aria-hidden="true" />
+              Daftar Kata
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("flashcards")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer",
+                viewMode === "flashcards"
+                  ? "bg-white text-navy-900"
+                  : "text-slate-200 hover:text-white"
+              )}
+            >
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              Mode Flashcard
+            </button>
           </div>
-        </CardContent>
-      </Card>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Badge variant="success" dot>
+            Dikuasai: {masteredVocabCount}
+          </Badge>
+          <Badge variant="warning" dot>
+            Sedang Dipelajari: {learningVocabCount}
+          </Badge>
+          <Badge variant="neutral" dot>
+            Belum Dipelajari: {unseenCount}
+          </Badge>
+        </div>
+      </ModuleHeroCard>
 
       <Card>
         <CardContent className="space-y-3 p-4">
@@ -365,81 +381,88 @@ export function VocabularyClient() {
         />
       )}
 
-      {viewMode === "flashcards" ? (
-        <VocabularyFlashcards
-          items={filteredItems}
-          vocabularyStatus={state.vocabularyStatus}
-          speechSupported={speechSupported}
-          onChangeStatus={setVocabularyStatus}
-          onLogPracticeSession={logVocabularyPractice}
-        />
-      ) : filteredItems.length === 0 ? (
-        <Card>
-          <CardContent className="p-8 text-center space-y-3">
-            <p className="font-display text-base font-semibold text-navy-900">
-              Kata belum ada di daftar tersimpan Anda
-            </p>
-            <p className="text-sm text-ink-secondary max-w-lg mx-auto">
-              {searchQuery.trim()
-                ? `Klik tombol "Cari di Kamus" di atas untuk mencari "${searchQuery.trim()}" di Bank Kata Lokal & Kamus Online, atau reset filter.`
-                : "Coba reset pilihan filter untuk melihat kosakata kembali."}
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {searchQuery.trim() && (
+      <motion.div
+        key={viewMode}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={PANEL_TRANSITION}
+      >
+        {viewMode === "flashcards" ? (
+          <VocabularyFlashcards
+            items={filteredItems}
+            vocabularyStatus={state.vocabularyStatus}
+            speechSupported={speechSupported}
+            onChangeStatus={setVocabularyStatus}
+            onLogPracticeSession={logVocabularyPractice}
+          />
+        ) : filteredItems.length === 0 ? (
+          <Card>
+            <CardContent className="p-8 text-center space-y-3">
+              <p className="font-display text-base font-semibold text-navy-900">
+                Kata belum ada di daftar tersimpan Anda
+              </p>
+              <p className="text-sm text-ink-secondary max-w-lg mx-auto">
+                {searchQuery.trim()
+                  ? `Klik tombol "Cari di Kamus" di atas untuk mencari "${searchQuery.trim()}" di Bank Kata Lokal & Kamus Online, atau reset filter.`
+                  : "Coba reset pilihan filter untuk melihat kosakata kembali."}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {searchQuery.trim() && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="accent"
+                    onClick={() => void handleUniversalSearch()}
+                  >
+                    <Globe className="h-4 w-4" aria-hidden="true" />
+                    Cari &ldquo;{searchQuery.trim()}&rdquo; di Kamus
+                  </Button>
+                )}
                 <Button
                   type="button"
                   size="sm"
-                  variant="accent"
-                  onClick={() => void handleUniversalSearch()}
+                  variant="outline"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setLevelFilter("ALL");
+                    setCategoryFilter("ALL");
+                    setStatusFilter("ALL");
+                    setCurrentPage(1);
+                  }}
                 >
-                  <Globe className="h-4 w-4" aria-hidden="true" />
-                  Cari &ldquo;{searchQuery.trim()}&rdquo; di Kamus
+                  Reset Filter
                 </Button>
-              )}
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setSearchQuery("");
-                  setLevelFilter("ALL");
-                  setCategoryFilter("ALL");
-                  setStatusFilter("ALL");
-                  setCurrentPage(1);
-                }}
-              >
-                Reset Filter
-              </Button>
+              </div>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {paginatedItems.map((item) => (
+                <VocabularyCard
+                  key={item.id}
+                  item={item}
+                  status={state.vocabularyStatus[item.id] ?? "unseen"}
+                  speechSupported={speechSupported}
+                  onOpenDetail={setSelectedItem}
+                  onChangeStatus={setVocabularyStatus}
+                  onDeleteCustom={removeCustomVocabulary}
+                />
+              ))}
             </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {paginatedItems.map((item) => (
-              <VocabularyCard
-                key={item.id}
-                item={item}
-                status={state.vocabularyStatus[item.id] ?? "unseen"}
-                speechSupported={speechSupported}
-                onOpenDetail={setSelectedItem}
-                onChangeStatus={setVocabularyStatus}
-                onDeleteCustom={removeCustomVocabulary}
-              />
-            ))}
-          </div>
 
-          <PaginationBar
-            currentPage={safePage}
-            totalPages={totalPages}
-            totalItems={filteredItems.length}
-            showingFrom={showingFrom}
-            showingTo={showingTo}
-            itemLabel="kosakata"
-            onPageChange={setCurrentPage}
-          />
-        </div>
-      )}
+            <PaginationBar
+              currentPage={safePage}
+              totalPages={totalPages}
+              totalItems={filteredItems.length}
+              showingFrom={showingFrom}
+              showingTo={showingTo}
+              itemLabel="kosakata"
+              onPageChange={setCurrentPage}
+            />
+          </div>
+        )}
+      </motion.div>
 
       <VocabularyDetailModal
         item={selectedItem}

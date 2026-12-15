@@ -25,6 +25,7 @@ import type {
 
 const CACHE_TTL_MS = 1000 * 60 * 30;
 const MAX_CACHE_ENTRIES = 300;
+const FREE_DICT_OFFLINE_COOLDOWN_MS = 60_000;
 
 interface CacheItem {
   value: DictionaryLookupResult;
@@ -32,6 +33,7 @@ interface CacheItem {
 }
 
 const lookupCache = new Map<string, CacheItem>();
+let freeDictCooldownUntil = 0;
 
 const VALID_POS = new Set<VocabularyItem["partOfSpeech"]>([
   "noun",
@@ -281,7 +283,10 @@ interface MyMemoryPayload {
   matches?: MyMemoryMatch[];
 }
 
-async function fetchFreeDictionary(englishWord: string): Promise<{
+async function fetchFreeDictionary(
+  englishWord: string,
+  timeoutMs: number = 5500
+): Promise<{
   word: string;
   phonetic?: string;
   audioUrl?: string;
@@ -295,14 +300,19 @@ async function fetchFreeDictionary(englishWord: string): Promise<{
     return null;
   }
 
+  if (Date.now() < freeDictCooldownUntil) {
+    return null;
+  }
+
   try {
     const res = await fetch(
       `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(
         trimmed.toLowerCase()
       )}`,
-      { signal: AbortSignal.timeout(5500) }
+      { signal: AbortSignal.timeout(timeoutMs) }
     );
     if (!res.ok) return null;
+    freeDictCooldownUntil = 0;
 
     const data = (await res.json()) as FreeDictPayload[];
     if (!Array.isArray(data) || data.length === 0) return null;
@@ -361,6 +371,7 @@ async function fetchFreeDictionary(englishWord: string): Promise<{
       exampleSentence: firstExample,
     };
   } catch {
+    freeDictCooldownUntil = Date.now() + FREE_DICT_OFFLINE_COOLDOWN_MS;
     return null;
   }
 }
@@ -411,6 +422,7 @@ async function fetchMyMemoryTranslation(
 
     return cleaned;
   } catch {
+    freeDictCooldownUntil = Date.now() + FREE_DICT_OFFLINE_COOLDOWN_MS;
     return null;
   }
 }
@@ -436,16 +448,21 @@ export async function lookupHybridDictionary(
   }
 
   const cacheKey = `${direction}::${query.toLowerCase()}`;
+  const now = Date.now();
   const cached = lookupCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return { result: cached.value };
+  if (cached) {
+    if (cached.expiresAt > now) {
+      return { result: cached.value };
+    }
+    lookupCache.delete(cacheKey);
   }
 
   // Layer 1: Unified local lookup across Vocabulary, Idioms, Pronunciation, Reading, & Word Bank
   const localHit = lookupLocalWordBank(query, direction);
   if (localHit) {
     if (direction === "en-id" && localHit.word.split(" ").length <= 2) {
-      const dictEnrich = await fetchFreeDictionary(localHit.word);
+      // Use a tight timeout for optional phonetic/audio enrichment so offline local hits never stall UX
+      const dictEnrich = await fetchFreeDictionary(localHit.word, 1800);
 
       const enriched: DictionaryLookupResult = {
         ...localHit,
@@ -615,12 +632,21 @@ export async function lookupHybridDictionary(
 }
 
 function saveCache(key: string, value: DictionaryLookupResult): void {
+  const now = Date.now();
   if (lookupCache.size >= MAX_CACHE_ENTRIES) {
+    for (const [entryKey, entry] of lookupCache.entries()) {
+      if (entry.expiresAt <= now) {
+        lookupCache.delete(entryKey);
+      }
+    }
+  }
+  while (lookupCache.size >= MAX_CACHE_ENTRIES) {
     const oldestKey = lookupCache.keys().next().value;
-    if (oldestKey) lookupCache.delete(oldestKey);
+    if (!oldestKey) break;
+    lookupCache.delete(oldestKey);
   }
   lookupCache.set(key, {
     value,
-    expiresAt: Date.now() + CACHE_TTL_MS,
+    expiresAt: now + CACHE_TTL_MS,
   });
 }

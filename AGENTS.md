@@ -74,8 +74,12 @@ src/
 │   └── <feature>/              # Client feature modules (dashboard, learning, vocabulary, grammar, listening, speaking, reading, pronunciation, progress, settings)
 ├── config/navigation.ts        # MAIN_NAVIGATION, SECONDARY_NAVIGATION, findNavItemByPath
 ├── data/                       # Curated static content (Pre-A1..C2), separated from UI and logic
-├── hooks/useLearningProgress.ts# Central React store (useSyncExternalStore + cross-tab storage sync)
+├── hooks/
+│   ├── useLearningProgress.ts  # Central React store (useSyncExternalStore + cross-tab storage sync)
+│   └── useDialogAccessibility.ts # Shared Escape, scroll-lock, focus-trap & focus-restore hook for modals/drawers
 ├── lib/
+│   ├── ai/geminiClient.ts                  # Shared Gemini REST client, model fallback & JSON fence/CEFR helpers
+│   ├── api/rateLimit.ts                    # Sliding-window per-IP rate limiter for Route Handlers
 │   ├── storage/learningStorage.ts          # Schema validation, normalization, pure state transitions
 │   ├── dictionary/                         # 3-layer hybrid lookup, text normalization, Gemini parser
 │   ├── grammar/                            # Quiz session builder, TOEFL sim builder, Gemini parser
@@ -97,7 +101,7 @@ src/
 2. **Respect SSR hydration safety:** `useLearningProgress()` uses `React.useSyncExternalStore` with a fixed `SERVER_SNAPSHOT` and an `isHydrated` flag. Client components must render a loading skeleton while `!isHydrated` and must never assume `window`, `speechSynthesis`, or `MediaRecorder` exist during SSR.
 3. **Preserve backward compatibility on stored state:** `validateAndNormalizeState()` sanitizes every field read from `localStorage`. When extending `LearningProgressState`, normalize new optional fields safely in `learningStorage.ts` rather than breaking existing `version: 1` user data (or implement an explicit version migration).
 4. **Honest Functionality (PRD Principle):** Never display decorative/hardcoded progress numbers, fake streaks/XP, or buttons that look interactive without real behavior. Every metric on `/dashboard` and `/progress` must derive from `LearningProgressState`.
-5. **Known storage caps:** `activities` is capped at `100`, `quizAttempts` at `200`, `writingDrafts` at `50`, and `customVocabulary` at `300`. Avoid relying on unbounded `activities` history for lifetime totals if adding long-term analytics—introduce dedicated aggregate counters if needed.
+5. **Known storage caps:** `activities` keeps the 100 most recent entries while folding overflowed older entries into `archivedSkillTotals` (via `appendBoundedActivity`) so `getTotalMinutesAllTime` and `getSkillStatsMap` preserve lifetime totals. `quizAttempts` is capped at `200`, `writingDrafts` at `50`, and `customVocabulary` at `300`.
 
 ---
 
@@ -126,14 +130,9 @@ src/
 
 ---
 
-## 7. Known Tech Debt & Watchouts (From Repo Audit)
+## 7. Production Hardening & Watchouts
 
-When touching nearby files, keep these existing edge cases in mind:
-- **Duplicated Gemini REST boilerplate:** `src/lib/dictionary/geminiDictionary.ts`, `src/lib/grammar/geminiGrammarQuiz.ts`, and `src/lib/pronunciation/geminiPronunciation.ts` duplicate model fallback lists, code-fence stripping, CEFR validation, and `fetch` retry loops. Consolidate into a shared `src/lib/ai/geminiClient.ts` helper if modifying or adding AI features.
-- **Render-phase `setState` in Settings:** `src/components/settings/SettingsClient.tsx` syncs initial form state during render (`if (isHydrated && !initializedForProfile)`); refactor to `useEffect` or key-based reset if modifying Settings.
-- **Unused/incomplete fields:**
-  - `LEARNING_PATH_PREVIEW` in `src/data/curriculum.ts` is unused (`LearningPathPreview.tsx` slices `STARTER_LESSONS` directly).
-  - `SkillComputedStats.completedLessonsCount` in `src/lib/storage/learningStorage.ts` is initialized to `0` and never incremented.
-- **Pronunciation pair filter operator:** `src/app/api/pronunciation-practice/route.ts` filters AI pairs with `||` instead of `&&` when checking `excludeSet`, allowing pairs where only one word was already seen.
-- **Local dictionary latency offline:** `lookupHybridDictionary` (`src/lib/dictionary/dictionaryService.ts`) calls `fetchFreeDictionary()` even on local `en-id` hits (`curated`/`word_bank`) to enrich phonetics/audio, adding up to a 5.5s wait when offline.
-- **Production hardening (pre-Vercel):** API routes currently have no rate limiting, and `lookupCache` in `dictionaryService.ts` is process-local in-memory. Add rate limiting / distributed caching before public multi-user deployment.
+When preparing for public multi-user deployment or adding new modules, keep these architectural limits in mind:
+- **Process-local rate limiting & cache:** `sharedApiRateLimiter` (`src/lib/api/rateLimit.ts`) and `lookupCache` (`src/lib/dictionary/dictionaryService.ts`) use bounded in-memory `Map` stores. Replace with Redis / Upstash before scaling horizontally across multiple serverless instances.
+- **Test runner constraint:** `npm.cmd test` executes `node --test` directly without resolving `@/` path aliases. Any runtime module imported by a `*.test.ts` file under `src/lib/` must continue using relative `.ts` imports.
+- **Dialog accessibility:** Keep new modals/drawers wired to `useDialogAccessibility()` (`src/hooks/useDialogAccessibility.ts`) for Escape handling, body scroll lock, Tab focus trapping, and focus restoration.

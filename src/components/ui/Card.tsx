@@ -5,23 +5,31 @@ export type CardVariant = "default" | "elevated" | "subtle" | "navy";
 
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: CardVariant;
+  interactive?: boolean;
 }
 
 const cardVariants: Record<CardVariant, string> = {
   default: "bg-surface border border-border lp-shadow-xs",
   elevated: "bg-surface border border-border lp-shadow-md",
   subtle: "bg-surface-subtle border border-border",
-  navy: "bg-navy-900 text-white border border-navy-800 lp-shadow-md",
+  navy: "lp-navy-surface text-white border border-navy-800/90 dark:border-border-strong lp-shadow-md",
 };
 
 export function Card({
   className,
   variant = "default",
+  interactive = false,
   ...props
 }: CardProps) {
   return (
     <div
-      className={cn("rounded-2xl transition-shadow", cardVariants[variant], className)}
+      className={cn(
+        "rounded-2xl transition-all duration-200 ease-out",
+        cardVariants[variant],
+        interactive &&
+          "hover:-translate-y-0.5 hover:lp-shadow-md hover:border-border-strong active:translate-y-0",
+        className
+      )}
       {...props}
     />
   );

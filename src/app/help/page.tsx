@@ -11,7 +11,7 @@ import {
 
 const DAILY_PLAN_DEFAULT = [
   { activity: "Vocabulary review", duration: "5 menit" },
-  { activity: "Grammar / core lesson", duration: "7 menit" },
+  { activity: "Grammar & Kurikulum", duration: "7 menit" },
   { activity: "Listening", duration: "6 menit" },
   { activity: "Speaking", duration: "7 menit" },
   { activity: "Writing", duration: "5 menit" },

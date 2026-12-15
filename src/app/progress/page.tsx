@@ -1,5 +1,5 @@
-import { ProgressOverviewClient } from "@/components/progress/ProgressOverviewClient";
+import { redirect } from "next/navigation";
 
 export default function ProgressPage() {
-  return <ProgressOverviewClient />;
+  redirect("/dashboard");
 }

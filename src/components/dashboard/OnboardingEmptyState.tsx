@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { ArrowRight, BookOpen, Compass, Sparkles } from "lucide-react";
 import type { StarterLevel } from "@/types/learning";
 import {
@@ -115,6 +116,15 @@ export function OnboardingEmptyState({
                     </option>
                   ))}
                 </Select>
+                <div className="pt-1.5">
+                  <Link
+                    href="/placement-test"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent-700 hover:text-accent-600 transition-colors"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    Belum yakin level Anda? Ikuti Tes Penempatan 14 Soal (3 menit) →
+                  </Link>
+                </div>
               </FormField>
 
               <FormField

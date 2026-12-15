@@ -1,5 +1,6 @@
 import type {
   ActivityEntry,
+  ArchivedSkillTotals,
   CefrLevel,
   DailyPlanTemplateItem,
   LearnerProfile,
@@ -18,6 +19,7 @@ export const LEARNING_STORAGE_VERSION = 1;
 export const DEFAULT_DAILY_MINUTES = 30;
 export const MIN_DAILY_MINUTES = 5;
 export const MAX_DAILY_MINUTES = 180;
+export const MAX_STORED_ACTIVITIES = 100;
 
 const VALID_CEFR_LEVELS: ReadonlySet<CefrLevel> = new Set<CefrLevel>([
   "Pre-A1",
@@ -356,6 +358,35 @@ function normalizeCustomVocabulary(rawList: unknown): VocabularyItem[] {
   return items;
 }
 
+function normalizeArchivedSkillTotals(
+  rawTotals: unknown
+): Partial<Record<SkillId, ArchivedSkillTotals>> | undefined {
+  if (!isPlainRecord(rawTotals)) return undefined;
+
+  const result: Partial<Record<SkillId, ArchivedSkillTotals>> = {};
+  for (const [key, value] of Object.entries(rawTotals)) {
+    const skill = normalizeSkill(key);
+    if (!skill || !isPlainRecord(value)) continue;
+    const totalMinutes =
+      typeof value.totalMinutes === "number" &&
+      Number.isFinite(value.totalMinutes) &&
+      value.totalMinutes > 0
+        ? Math.round(value.totalMinutes)
+        : 0;
+    const sessionsCount =
+      typeof value.sessionsCount === "number" &&
+      Number.isFinite(value.sessionsCount) &&
+      value.sessionsCount > 0
+        ? Math.round(value.sessionsCount)
+        : 0;
+    if (totalMinutes > 0 || sessionsCount > 0) {
+      result[skill] = { totalMinutes, sessionsCount };
+    }
+  }
+
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
 export function validateAndNormalizeState(raw: unknown): {
   valid: boolean;
   state: LearningProgressState;
@@ -402,6 +433,10 @@ export function validateAndNormalizeState(raw: unknown): {
       ? raw.lastVisitedPath
       : "/dashboard";
 
+  const archivedSkillTotals = normalizeArchivedSkillTotals(
+    raw.archivedSkillTotals
+  );
+
   return {
     valid: true,
     state: {
@@ -416,6 +451,7 @@ export function validateAndNormalizeState(raw: unknown): {
       customVocabulary: normalizeCustomVocabulary(raw.customVocabulary),
       writingDrafts: normalizeWritingDrafts(raw.writingDrafts),
       activities: normalizeActivities(raw.activities),
+      ...(archivedSkillTotals ? { archivedSkillTotals } : {}),
     },
   };
 }
@@ -539,6 +575,47 @@ export function updateDailyTargetMinutes(
   };
 }
 
+export function updateStartingLevel(
+  state: LearningProgressState,
+  startingLevel: CefrLevel,
+  nowIso: string = new Date().toISOString()
+): LearningProgressState {
+  if (!VALID_CEFR_LEVELS.has(startingLevel)) {
+    return state;
+  }
+
+  return {
+    ...state,
+    profile: {
+      ...state.profile,
+      startingLevel,
+      updatedAt: nowIso,
+    },
+  };
+}
+
+export function clearTodayActivities(
+  state: LearningProgressState,
+  todayKey: string = getTodayDateKey(),
+  nowIso: string = new Date().toISOString()
+): LearningProgressState {
+  const remainingActivities = state.activities.filter(
+    (entry) => entry.dateKey !== todayKey
+  );
+  if (remainingActivities.length === state.activities.length) {
+    return state;
+  }
+
+  return {
+    ...state,
+    profile: {
+      ...state.profile,
+      updatedAt: nowIso,
+    },
+    activities: remainingActivities,
+  };
+}
+
 function createActivityId(now: Date): string {
   if (
     typeof crypto !== "undefined" &&
@@ -547,6 +624,44 @@ function createActivityId(now: Date): string {
     return crypto.randomUUID();
   }
   return `act-${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function appendBoundedActivity(
+  state: LearningProgressState,
+  newEntry: ActivityEntry
+): {
+  activities: ActivityEntry[];
+  archivedSkillTotals?: Partial<Record<SkillId, ArchivedSkillTotals>>;
+} {
+  const combined = [newEntry, ...state.activities];
+  if (combined.length <= MAX_STORED_ACTIVITIES) {
+    return {
+      activities: combined,
+      archivedSkillTotals: state.archivedSkillTotals,
+    };
+  }
+
+  const kept = combined.slice(0, MAX_STORED_ACTIVITIES);
+  const overflowed = combined.slice(MAX_STORED_ACTIVITIES);
+  const nextArchived: Partial<Record<SkillId, ArchivedSkillTotals>> = {
+    ...(state.archivedSkillTotals ?? {}),
+  };
+
+  for (const dropped of overflowed) {
+    const prev = nextArchived[dropped.skill] ?? {
+      totalMinutes: 0,
+      sessionsCount: 0,
+    };
+    nextArchived[dropped.skill] = {
+      totalMinutes: prev.totalMinutes + dropped.durationMinutes,
+      sessionsCount: prev.sessionsCount + 1,
+    };
+  }
+
+  return {
+    activities: kept,
+    archivedSkillTotals: nextArchived,
+  };
 }
 
 export function recordDailyPlanActivity(
@@ -568,13 +683,19 @@ export function recordDailyPlanActivity(
     recordedAt: nowIso,
   };
 
+  const { activities, archivedSkillTotals } = appendBoundedActivity(
+    state,
+    newEntry
+  );
+
   return {
     ...state,
     profile: {
       ...state.profile,
       updatedAt: nowIso,
     },
-    activities: [newEntry, ...state.activities].slice(0, 100),
+    activities,
+    ...(archivedSkillTotals ? { archivedSkillTotals } : {}),
   };
 }
 
@@ -593,6 +714,22 @@ export function removeActivityEntry(
   };
 }
 
+export function undoLatestDailyPlanActivity(
+  state: LearningProgressState,
+  planItemId: string,
+  todayKey: string = getTodayDateKey(),
+  nowIso: string = new Date().toISOString()
+): LearningProgressState {
+  const latestEntry = state.activities.find(
+    (entry) =>
+      entry.dateKey === todayKey &&
+      entry.source === "daily_plan" &&
+      entry.planItemId === planItemId
+  );
+  if (!latestEntry) return state;
+  return removeActivityEntry(state, latestEntry.id, nowIso);
+}
+
 export function getTodayMinutes(
   state: LearningProgressState,
   todayKey: string = getTodayDateKey()
@@ -602,21 +739,144 @@ export function getTodayMinutes(
     .reduce((sum, entry) => sum + entry.durationMinutes, 0);
 }
 
+export function getTodayPlanItemCounts(
+  state: LearningProgressState,
+  todayKey: string = getTodayDateKey()
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const entry of state.activities) {
+    if (
+      entry.dateKey === todayKey &&
+      entry.source === "daily_plan" &&
+      entry.planItemId
+    ) {
+      counts[entry.planItemId] = (counts[entry.planItemId] ?? 0) + 1;
+    }
+  }
+  return counts;
+}
+
 export function getTodayCompletedPlanItemIds(
   state: LearningProgressState,
   todayKey: string = getTodayDateKey()
 ): Set<string> {
-  const completed = new Set<string>();
+  return new Set(Object.keys(getTodayPlanItemCounts(state, todayKey)));
+}
+
+export interface TodaySkillBreakdown {
+  totalMinutes: number;
+  autoMinutes: number;
+  manualMinutes: number;
+  manualCount: number;
+}
+
+export function getTodaySkillBreakdown(
+  state: LearningProgressState,
+  todayKey: string = getTodayDateKey()
+): Record<SkillId, TodaySkillBreakdown> {
+  const map: Record<SkillId, TodaySkillBreakdown> = {
+    speaking: { totalMinutes: 0, autoMinutes: 0, manualMinutes: 0, manualCount: 0 },
+    writing: { totalMinutes: 0, autoMinutes: 0, manualMinutes: 0, manualCount: 0 },
+    listening: { totalMinutes: 0, autoMinutes: 0, manualMinutes: 0, manualCount: 0 },
+    vocabulary: { totalMinutes: 0, autoMinutes: 0, manualMinutes: 0, manualCount: 0 },
+    grammar: { totalMinutes: 0, autoMinutes: 0, manualMinutes: 0, manualCount: 0 },
+    reading: { totalMinutes: 0, autoMinutes: 0, manualMinutes: 0, manualCount: 0 },
+    pronunciation: { totalMinutes: 0, autoMinutes: 0, manualMinutes: 0, manualCount: 0 },
+  };
+
   for (const entry of state.activities) {
-    if (entry.dateKey === todayKey && entry.planItemId) {
-      completed.add(entry.planItemId);
+    if (entry.dateKey !== todayKey) continue;
+    const target = map[entry.skill];
+    target.totalMinutes += entry.durationMinutes;
+    if (entry.source === "daily_plan") {
+      target.manualMinutes += entry.durationMinutes;
+      target.manualCount += 1;
+    } else {
+      target.autoMinutes += entry.durationMinutes;
     }
   }
-  return completed;
+
+  return map;
+}
+
+/**
+ * Scales daily plan block durations proportionally using Largest Remainder
+ * apportionment so the blocks always sum cleanly to `dailyTargetMinutes`.
+ */
+export function buildScaledDailyPlan(
+  template: readonly DailyPlanTemplateItem[],
+  dailyTargetMinutes: number
+): DailyPlanTemplateItem[] {
+  if (template.length === 0) return [];
+  const safeTarget = Math.max(
+    template.length,
+    Math.round(clampDailyTargetMinutes(dailyTargetMinutes))
+  );
+  const baseTotal = template.reduce(
+    (sum, item) => sum + Math.max(1, item.defaultMinutes),
+    0
+  );
+  if (baseTotal === safeTarget) {
+    return template.map((item) => ({ ...item }));
+  }
+
+  const allocations = template.map((item, index) => {
+    const exact = (Math.max(1, item.defaultMinutes) / baseTotal) * safeTarget;
+    const floored = Math.max(1, Math.floor(exact));
+    return {
+      index,
+      base: item.defaultMinutes,
+      minutes: floored,
+      remainder: exact - floored,
+    };
+  });
+
+  let remaining =
+    safeTarget - allocations.reduce((sum, entry) => sum + entry.minutes, 0);
+
+  if (remaining > 0) {
+    const byRemainder = [...allocations].sort((a, b) => {
+      if (Math.abs(b.remainder - a.remainder) > 1e-9) {
+        return b.remainder - a.remainder;
+      }
+      if (b.base !== a.base) return b.base - a.base;
+      return a.index - b.index;
+    });
+    for (let i = 0; i < remaining; i += 1) {
+      byRemainder[i % byRemainder.length].minutes += 1;
+    }
+  } else if (remaining < 0) {
+    const bySmallestRem = [...allocations].sort((a, b) => a.remainder - b.remainder);
+    for (const entry of bySmallestRem) {
+      if (remaining === 0) break;
+      if (entry.minutes > 1) {
+        entry.minutes -= 1;
+        remaining += 1;
+      }
+    }
+  }
+
+  return template.map((item, idx) => ({
+    ...item,
+    defaultMinutes: allocations[idx].minutes,
+  }));
+}
+
+export function getTotalMinutesAllTime(state: LearningProgressState): number {
+  const recentMinutes = state.activities.reduce(
+    (sum, entry) => sum + entry.durationMinutes,
+    0
+  );
+  const archivedMinutes = Object.values(state.archivedSkillTotals ?? {}).reduce(
+    (sum, item) => sum + (item?.totalMinutes ?? 0),
+    0
+  );
+  return recentMinutes + archivedMinutes;
 }
 
 export function getSkillStatsMap(
-  state: LearningProgressState
+  state: LearningProgressState,
+  lessons: readonly Pick<LessonItem, "id" | "skill">[] = []
 ): Record<SkillId, SkillComputedStats> {
   const map: Record<SkillId, SkillComputedStats> = {
     speaking: { totalMinutes: 0, sessionsCount: 0, completedLessonsCount: 0, quizCount: 0 },
@@ -628,10 +888,30 @@ export function getSkillStatsMap(
     pronunciation: { totalMinutes: 0, sessionsCount: 0, completedLessonsCount: 0, quizCount: 0 },
   };
 
+  if (state.archivedSkillTotals) {
+    for (const [skillKey, archived] of Object.entries(
+      state.archivedSkillTotals
+    )) {
+      const skill = normalizeSkill(skillKey);
+      if (!skill || !archived) continue;
+      map[skill].totalMinutes += archived.totalMinutes;
+      map[skill].sessionsCount += archived.sessionsCount;
+    }
+  }
+
   for (const activity of state.activities) {
     const target = map[activity.skill];
     target.totalMinutes += activity.durationMinutes;
     target.sessionsCount += 1;
+  }
+
+  if (lessons.length > 0 && state.completedLessonIds.length > 0) {
+    const completedSet = new Set(state.completedLessonIds);
+    for (const lesson of lessons) {
+      if (completedSet.has(lesson.id)) {
+        map[lesson.skill].completedLessonsCount += 1;
+      }
+    }
   }
 
   for (const attempt of state.quizAttempts) {
@@ -641,17 +921,72 @@ export function getSkillStatsMap(
   return map;
 }
 
+const CEFR_ORDER_RANK: Record<CefrLevel, number> = {
+  "Pre-A1": 0,
+  A1: 1,
+  A2: 2,
+  B1: 3,
+  B2: 4,
+  C1: 5,
+  C2: 6,
+};
+
+export function getCefrRank(level: CefrLevel): number {
+  return CEFR_ORDER_RANK[level] ?? 0;
+}
+
+function inferPrerequisiteLevel(
+  prereqId: string,
+  allLessons?: readonly Pick<LessonItem, "id" | "level">[]
+): CefrLevel | undefined {
+  if (allLessons) {
+    const matched = allLessons.find((item) => item.id === prereqId);
+    if (matched) return matched.level;
+  }
+  if (prereqId.startsWith("pre-a1-")) return "Pre-A1";
+  if (prereqId.startsWith("a1-")) return "A1";
+  if (prereqId.startsWith("a2-")) return "A2";
+  if (prereqId.startsWith("b1-")) return "B1";
+  if (prereqId.startsWith("b2-")) return "B2";
+  if (prereqId.startsWith("c1-")) return "C1";
+  if (prereqId.startsWith("c2-")) return "C2";
+  return undefined;
+}
+
 export function getLessonStatus(
-  lesson: Pick<LessonItem, "id" | "prerequisiteIds">,
-  state: Pick<LearningProgressState, "completedLessonIds" | "inProgressLessonIds">
+  lesson: Pick<LessonItem, "id" | "prerequisiteIds"> &
+    Partial<Pick<LessonItem, "level">>,
+  state: Pick<
+    LearningProgressState,
+    "completedLessonIds" | "inProgressLessonIds"
+  > & {
+    profile?: Pick<LearnerProfile, "startingLevel">;
+  },
+  allLessons?: readonly Pick<LessonItem, "id" | "level">[]
 ): LessonStatus {
   if (state.completedLessonIds.includes(lesson.id)) {
     return "completed";
   }
 
-  const hasUnmetPrerequisite = lesson.prerequisiteIds.some(
-    (prereqId) => !state.completedLessonIds.includes(prereqId)
-  );
+  const startingLevel = state.profile?.startingLevel;
+  const lessonLevel = lesson.level;
+  const canBypassLowerLevelPrereq =
+    Boolean(startingLevel && lessonLevel) &&
+    getCefrRank(lessonLevel!) <= getCefrRank(startingLevel!);
+
+  const hasUnmetPrerequisite = lesson.prerequisiteIds.some((prereqId) => {
+    if (state.completedLessonIds.includes(prereqId)) {
+      return false;
+    }
+    if (canBypassLowerLevelPrereq && lessonLevel) {
+      const prereqLevel = inferPrerequisiteLevel(prereqId, allLessons);
+      if (prereqLevel && getCefrRank(prereqLevel) < getCefrRank(lessonLevel)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
   if (hasUnmetPrerequisite) {
     return "locked";
   }
@@ -661,6 +996,39 @@ export function getLessonStatus(
   }
 
   return "available";
+}
+
+export function getNextRecommendedLesson(
+  lessons: readonly LessonItem[],
+  state: Pick<
+    LearningProgressState,
+    "completedLessonIds" | "inProgressLessonIds"
+  > & {
+    profile?: Pick<LearnerProfile, "startingLevel">;
+  }
+): LessonItem | undefined {
+  const startingLevel = state.profile?.startingLevel;
+  const startingRank = startingLevel ? getCefrRank(startingLevel) : 0;
+
+  const statuses = lessons.map((lesson) => ({
+    lesson,
+    status: getLessonStatus(lesson, state, lessons),
+    rank: getCefrRank(lesson.level),
+  }));
+
+  return (
+    statuses.find(
+      (entry) => entry.status === "in_progress" && entry.rank >= startingRank
+    )?.lesson ??
+    statuses.find(
+      (entry) => entry.status === "available" && entry.rank === startingRank
+    )?.lesson ??
+    statuses.find(
+      (entry) => entry.status === "available" && entry.rank > startingRank
+    )?.lesson ??
+    statuses.find((entry) => entry.status === "in_progress")?.lesson ??
+    statuses.find((entry) => entry.status === "available")?.lesson
+  );
 }
 
 export function startLessonProgress(
@@ -702,20 +1070,20 @@ export function completeLessonProgress(
     (id) => id !== lesson.id
   );
 
-  const activities = alreadyCompleted
-    ? state.activities
-    : [
-        {
-          id: createActivityId(now),
-          title: `Lesson: ${lesson.title}`,
-          skill: lesson.skill,
-          durationMinutes: Math.max(1, Math.round(lesson.estimatedMinutes)),
-          source: "lesson" as const,
-          dateKey: getTodayDateKey(now),
-          recordedAt: nowIso,
-        },
-        ...state.activities,
-      ].slice(0, 100);
+  const activityResult = alreadyCompleted
+    ? {
+        activities: state.activities,
+        archivedSkillTotals: state.archivedSkillTotals,
+      }
+    : appendBoundedActivity(state, {
+        id: createActivityId(now),
+        title: `Lesson: ${lesson.title}`,
+        skill: lesson.skill,
+        durationMinutes: Math.max(1, Math.round(lesson.estimatedMinutes)),
+        source: "lesson",
+        dateKey: getTodayDateKey(now),
+        recordedAt: nowIso,
+      });
 
   return {
     ...state,
@@ -730,7 +1098,10 @@ export function completeLessonProgress(
       ...state.profile,
       updatedAt: nowIso,
     },
-    activities,
+    activities: activityResult.activities,
+    ...(activityResult.archivedSkillTotals
+      ? { archivedSkillTotals: activityResult.archivedSkillTotals }
+      : {}),
   };
 }
 
@@ -774,6 +1145,11 @@ export function recordVocabularyPractice(
     recordedAt: nowIso,
   };
 
+  const { activities, archivedSkillTotals } = appendBoundedActivity(
+    state,
+    entry
+  );
+
   return {
     ...state,
     lastVisitedPath: "/vocabulary",
@@ -781,7 +1157,8 @@ export function recordVocabularyPractice(
       ...state.profile,
       updatedAt: nowIso,
     },
-    activities: [entry, ...state.activities].slice(0, 100),
+    activities,
+    ...(archivedSkillTotals ? { archivedSkillTotals } : {}),
   };
 }
 
@@ -843,6 +1220,11 @@ export function recordQuizAttempt(
     recordedAt: nowIso,
   };
 
+  const { activities, archivedSkillTotals } = appendBoundedActivity(
+    state,
+    entry
+  );
+
   return {
     ...state,
     lastVisitedPath: input.path ?? state.lastVisitedPath,
@@ -851,7 +1233,8 @@ export function recordQuizAttempt(
       updatedAt: nowIso,
     },
     quizAttempts: [attempt, ...state.quizAttempts].slice(0, 200),
-    activities: [entry, ...state.activities].slice(0, 100),
+    activities,
+    ...(archivedSkillTotals ? { archivedSkillTotals } : {}),
   };
 }
 
@@ -931,20 +1314,20 @@ export function saveWritingDraft(
         ]
       : [nextDraft, ...state.writingDrafts].slice(0, 50);
 
-  const activities = input.logPractice
-    ? [
-        {
-          id: createActivityId(now),
-          title: `Writing: ${input.title}`,
-          skill: "writing" as const,
-          durationMinutes: Math.max(1, Math.round(input.durationMinutes ?? 8)),
-          source: "writing" as const,
-          dateKey: getTodayDateKey(now),
-          recordedAt: nowIso,
-        },
-        ...state.activities,
-      ].slice(0, 100)
-    : state.activities;
+  const activityResult = input.logPractice
+    ? appendBoundedActivity(state, {
+        id: createActivityId(now),
+        title: `Writing: ${input.title}`,
+        skill: "writing",
+        durationMinutes: Math.max(1, Math.round(input.durationMinutes ?? 8)),
+        source: "writing",
+        dateKey: getTodayDateKey(now),
+        recordedAt: nowIso,
+      })
+    : {
+        activities: state.activities,
+        archivedSkillTotals: state.archivedSkillTotals,
+      };
 
   return {
     ...state,
@@ -954,7 +1337,10 @@ export function saveWritingDraft(
       updatedAt: nowIso,
     },
     writingDrafts,
-    activities,
+    activities: activityResult.activities,
+    ...(activityResult.archivedSkillTotals
+      ? { archivedSkillTotals: activityResult.archivedSkillTotals }
+      : {}),
   };
 }
 
@@ -994,6 +1380,11 @@ export function recordSkillPractice(
     recordedAt: nowIso,
   };
 
+  const { activities, archivedSkillTotals } = appendBoundedActivity(
+    state,
+    entry
+  );
+
   return {
     ...state,
     lastVisitedPath: input.path ?? state.lastVisitedPath,
@@ -1001,7 +1392,8 @@ export function recordSkillPractice(
       ...state.profile,
       updatedAt: nowIso,
     },
-    activities: [entry, ...state.activities].slice(0, 100),
+    activities,
+    ...(archivedSkillTotals ? { archivedSkillTotals } : {}),
   };
 }
 

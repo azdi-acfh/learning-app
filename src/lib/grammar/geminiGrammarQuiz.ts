@@ -1,26 +1,6 @@
-import type { CefrLevel, GrammarExercise, GrammarTopic } from "@/types/learning";
-import { getGeminiApiKey } from "@/lib/dictionary/geminiDictionary";
-import { parseGeminiToeflQuestionsJson } from "@/lib/grammar/grammarQuizUtils";
-
-const GEMINI_QUIZ_MODELS = [
-  "gemini-flash-lite-latest",
-  "gemini-3.1-flash-lite",
-  "gemini-3-flash-preview",
-  "gemini-flash-latest",
-] as const;
-
-let cachedQuizModel: string | null = null;
-
-function getCandidateQuizModels(): string[] {
-  const custom = process.env.GEMINI_MODEL?.trim();
-  const list: string[] = [];
-  if (cachedQuizModel) list.push(cachedQuizModel);
-  if (custom && !list.includes(custom)) list.push(custom);
-  for (const model of GEMINI_QUIZ_MODELS) {
-    if (!list.includes(model)) list.push(model);
-  }
-  return list;
-}
+import type { CefrLevel, GrammarExercise, GrammarTopic } from "../../types/learning";
+import { callGeminiJson } from "../ai/geminiClient.ts";
+import { parseGeminiToeflQuestionsJson } from "./grammarQuizUtils.ts";
 
 const QUIZ_RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -47,12 +27,62 @@ const QUIZ_RESPONSE_SCHEMA = {
   required: ["questions"],
 };
 
-interface GeminiApiResponse {
-  candidates?: {
-    content?: {
-      parts?: { text?: string }[];
+export async function generateGeminiToeflQuestions(params: {
+  mode: "topic" | "toefl_simulation";
+  count: 5 | 10;
+  topic?: GrammarTopic;
+  excludePrompts?: string[];
+}): Promise<{
+  questions: GrammarExercise[];
+  aiConfigured: boolean;
+  error?: string;
+}> {
+  const topicId = params.topic?.id ?? "toefl-sim";
+  const topicTitle =
+    params.mode === "topic" ? params.topic?.title : "Simulasi TOEFL ITP";
+  const topicLevel: CefrLevel | undefined =
+    params.mode === "topic" ? params.topic?.level : undefined;
+
+  const result = await callGeminiJson<GrammarExercise[]>({
+    prompt: buildToeflQuizPrompt(params),
+    responseSchema: QUIZ_RESPONSE_SCHEMA,
+    temperature: 0.7,
+    timeoutMs: 14000,
+    parse: (text) => {
+      const parsed = parseGeminiToeflQuestionsJson(
+        text,
+        topicId,
+        topicTitle,
+        topicLevel
+      );
+      return parsed.length >= Math.min(3, params.count)
+        ? parsed.slice(0, params.count)
+        : null;
+    },
+  });
+
+  if (!result.aiConfigured) {
+    return {
+      questions: [],
+      aiConfigured: false,
+      error: result.error ?? "GEMINI_API_KEY belum dikonfigurasi di .env.local.",
     };
-  }[];
+  }
+
+  if (!result.data) {
+    return {
+      questions: [],
+      aiConfigured: true,
+      error:
+        result.error ??
+        "Server AI sedang sibuk sementara. Menggunakan bank soal TOEFL lokal sebagai cadangan.",
+    };
+  }
+
+  return {
+    questions: result.data,
+    aiConfigured: true,
+  };
 }
 
 function buildToeflQuizPrompt(params: {
@@ -109,109 +139,4 @@ function buildToeflQuizPrompt(params: {
   ]
     .filter(Boolean)
     .join("\n");
-}
-
-export async function generateGeminiToeflQuestions(params: {
-  mode: "topic" | "toefl_simulation";
-  count: 5 | 10;
-  topic?: GrammarTopic;
-  excludePrompts?: string[];
-}): Promise<{
-  questions: GrammarExercise[];
-  aiConfigured: boolean;
-  error?: string;
-}> {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    return {
-      questions: [],
-      aiConfigured: false,
-      error: "GEMINI_API_KEY belum dikonfigurasi di .env.local.",
-    };
-  }
-
-  const prompt = buildToeflQuizPrompt(params);
-  const models = getCandidateQuizModels();
-  const topicId = params.topic?.id ?? "toefl-sim";
-  const topicTitle =
-    params.mode === "topic" ? params.topic?.title : "Simulasi TOEFL ITP";
-  const topicLevel: CefrLevel | undefined =
-    params.mode === "topic" ? params.topic?.level : undefined;
-
-  for (const model of models) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          model
-        )}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.7,
-              responseMimeType: "application/json",
-              responseSchema: QUIZ_RESPONSE_SCHEMA,
-            },
-          }),
-          signal: AbortSignal.timeout(14000),
-        }
-      );
-
-      if (
-        res.status === 404 ||
-        res.status === 429 ||
-        res.status === 500 ||
-        res.status === 503
-      ) {
-        if (cachedQuizModel === model) cachedQuizModel = null;
-        continue;
-      }
-
-      if (!res.ok) {
-        return {
-          questions: [],
-          aiConfigured: true,
-          error: "Gagal menghubungi Gemini API saat ini.",
-        };
-      }
-
-      const data = (await res.json()) as GeminiApiResponse;
-      const text =
-        data.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text ?? "")
-          .join("") ?? "";
-
-      const parsed = parseGeminiToeflQuestionsJson(
-        text,
-        topicId,
-        topicTitle,
-        topicLevel
-      );
-
-      if (parsed.length >= Math.min(3, params.count)) {
-        cachedQuizModel = model;
-        return {
-          questions: parsed.slice(0, params.count),
-          aiConfigured: true,
-        };
-      }
-
-      continue;
-    } catch {
-      if (cachedQuizModel === model) cachedQuizModel = null;
-      continue;
-    }
-  }
-
-  return {
-    questions: [],
-    aiConfigured: true,
-    error:
-      "Server AI sedang sibuk sementara. Menggunakan bank soal TOEFL lokal sebagai cadangan.",
-  };
 }

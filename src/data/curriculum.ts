@@ -1,7 +1,6 @@
 import type {
   CefrLevel,
   DailyPlanTemplateItem,
-  LearningPathPreviewItem,
   SkillMetadata,
 } from "@/types/learning";
 
@@ -90,10 +89,10 @@ export const DAILY_PLAN_TEMPLATE: DailyPlanTemplateItem[] = [
   },
   {
     id: "daily-grammar",
-    title: "Grammar / core lesson",
+    title: "Grammar & Kurikulum",
     skill: "grammar",
     defaultMinutes: 7,
-    description: "Pelajari satu pola kalimat sederhana dengan contoh Bahasa Indonesia.",
+    description: "Pelajari satu topik grammar atau unit kurikulum dengan contoh Bahasa Indonesia.",
     href: "/grammar",
   },
   {
@@ -119,57 +118,6 @@ export const DAILY_PLAN_TEMPLATE: DailyPlanTemplateItem[] = [
     defaultMinutes: 5,
     description: "Tulis 2–3 kalimat sederhana tentang diri sendiri atau aktivitas hari ini.",
     href: "/writing",
-  },
-];
-
-export const LEARNING_PATH_PREVIEW: LearningPathPreviewItem[] = [
-  {
-    id: "pre-a1-alphabet-greetings",
-    order: 1,
-    title: "Alphabet & Basic Expressions",
-    level: "Pre-A1",
-    skill: "vocabulary",
-    estimatedMinutes: 10,
-    description:
-      "Mengenal pelafalan huruf dan ungkapan dasar seperti Hello, Thank you, dan Goodbye.",
-    sprintTarget: "Sprint 3",
-    href: "/learning-path",
-  },
-  {
-    id: "pre-a1-subject-pronouns",
-    order: 2,
-    title: "Subject Pronouns (I, You, We, They)",
-    level: "Pre-A1",
-    skill: "grammar",
-    estimatedMinutes: 12,
-    description:
-      "Memahami kata ganti orang pertama, kedua, dan ketiga dalam kalimat sederhana.",
-    sprintTarget: "Sprint 4",
-    href: "/grammar",
-  },
-  {
-    id: "pre-a1-to-be",
-    order: 3,
-    title: "To Be: am, is, are",
-    level: "Pre-A1",
-    skill: "grammar",
-    estimatedMinutes: 15,
-    description:
-      "Menyusun kalimat perkenalan dan deskripsi sederhana menggunakan am, is, dan are.",
-    sprintTarget: "Sprint 4",
-    href: "/grammar",
-  },
-  {
-    id: "a1-self-introduction",
-    order: 4,
-    title: "Self-Introduction & Daily Routines",
-    level: "A1",
-    skill: "speaking",
-    estimatedMinutes: 15,
-    description:
-      "Memperkenalkan nama, asal, pekerjaan, dan rutinitas harian secara terpandu.",
-    sprintTarget: "Sprint Lanjutan",
-    href: "/speaking",
   },
 ];
 

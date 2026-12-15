@@ -15,7 +15,7 @@ export function BrandLogo({ className, showTagline = false }: BrandLogoProps) {
         className
       )}
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy-900 text-white lp-shadow-sm">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-navy-900 via-navy-800 to-accent-700 text-white ring-1 ring-white/15 lp-shadow-sm">
         <svg
           width="22"
           height="22"

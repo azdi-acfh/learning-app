@@ -8,15 +8,29 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  CheckSquare,
   Clock,
+  HelpCircle,
   Lock,
   PlayCircle,
+  RotateCcw,
+  Sparkles,
+  Target,
+  Volume2,
 } from "lucide-react";
 import { getSkillMetadata } from "@/data/curriculum";
 import { STARTER_LESSONS, getLessonById } from "@/data/lessons/starterLessons";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
+import {
+  calculateLessonPracticeScore,
+  evaluateLessonCheck,
+  getPracticeStageLabel,
+  getProgramForLevel,
+  isLessonCheckAnswered,
+} from "@/lib/learning/lessonPracticeUtils";
 import { getLessonStatus } from "@/lib/storage/learningStorage";
 import type { LessonItem } from "@/types/learning";
+import { speakEnglishPhrase, isBrowserSpeechSupported } from "@/components/vocabulary/speechHelper";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -27,6 +41,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/Card";
+import { Input } from "@/components/ui/Input";
 import { cn } from "@/lib/utils/cn";
 
 export interface LessonDetailClientProps {
@@ -36,8 +51,14 @@ export interface LessonDetailClientProps {
 export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
   const { state, isHydrated, startLesson, completeLesson } =
     useLearningProgress();
-  const [selectedAnswers, setSelectedAnswers] = React.useState<
-    Record<string, number>
+  const [answers, setAnswers] = React.useState<Record<string, number | string>>(
+    {}
+  );
+  const [draftInputs, setDraftInputs] = React.useState<Record<string, string>>(
+    {}
+  );
+  const [revealedHints, setRevealedHints] = React.useState<
+    Record<string, boolean>
   >({});
 
   if (!isHydrated) {
@@ -49,8 +70,10 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
     );
   }
 
-  const status = getLessonStatus(lesson, state);
+  const speechSupported = isBrowserSpeechSupported();
+  const status = getLessonStatus(lesson, state, STARTER_LESSONS);
   const skillMeta = getSkillMetadata(lesson.skill);
+  const program = getProgramForLevel(lesson.level);
   const nextLesson = STARTER_LESSONS.find(
     (item) => item.order === lesson.order + 1
   );
@@ -68,7 +91,7 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
         <CardHeader>
           <div className="flex items-center gap-2.5">
             <Lock className="h-5 w-5 text-warning" aria-hidden="true" />
-            <CardTitle className="text-lg">Lesson Masih Terkunci</CardTitle>
+            <CardTitle className="text-lg">Unit Masih Terkunci</CardTitle>
           </div>
           <CardDescription>
             Selesaikan materi prasyarat terlebih dahulu agar Anda memahami
@@ -83,7 +106,7 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
           {prereqLesson && (
             <div className="rounded-xl border border-border bg-surface-subtle p-4">
               <p className="font-display font-semibold text-navy-900">
-                {prereqLesson.order}. {prereqLesson.title}
+                Unit {prereqLesson.order}. {prereqLesson.title}
               </p>
               <p className="mt-1 text-xs text-ink-secondary">
                 {prereqLesson.description}
@@ -113,15 +136,34 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
     );
   }
 
-  const allQuickChecksAnswered = lesson.quickChecks.every(
-    (qc) => typeof selectedAnswers[qc.id] === "number"
-  );
+  const score = calculateLessonPracticeScore(lesson.quickChecks, answers);
 
-  const handleSelectOption = (questionId: string, optionIndex: number) => {
+  const markInProgressIfAvailable = () => {
     if (status === "available") {
       startLesson(lesson.id);
     }
-    setSelectedAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
+  };
+
+  const handleSelectOption = (questionId: string, optionIndex: number) => {
+    markInProgressIfAvailable();
+    setAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
+  };
+
+  const handleSubmitFillBlank = (
+    event: React.FormEvent,
+    questionId: string
+  ) => {
+    event.preventDefault();
+    const raw = (draftInputs[questionId] ?? "").trim();
+    if (!raw) return;
+    markInProgressIfAvailable();
+    setAnswers((prev) => ({ ...prev, [questionId]: raw }));
+  };
+
+  const handleResetPractice = () => {
+    setAnswers({});
+    setDraftInputs({});
+    setRevealedHints({});
   };
 
   return (
@@ -139,10 +181,13 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
       <Card variant="navy">
         <CardContent className="p-6 sm:p-8 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge className="border-white/20 bg-white/10 text-white">
-              Lesson {lesson.order}
+            <Badge className="border-indigo-300/35 bg-indigo-500/25 text-indigo-100">
+              {program.code}: {program.title}
             </Badge>
-            <Badge className="border-indigo-300/30 bg-indigo-500/25 text-indigo-100">
+            <Badge className="border-white/20 bg-white/10 text-white">
+              Unit {lesson.order}
+            </Badge>
+            <Badge className="border-white/20 bg-white/10 text-white">
               {lesson.level}
             </Badge>
             {skillMeta && (
@@ -163,6 +208,15 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
           <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
             <strong>Tujuan Belajar:</strong> {lesson.learningObjective}
           </p>
+
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs text-slate-200">
+            <span className="font-semibold text-white">Alur Unit:</span>
+            <span>1. Bedah Materi ({lesson.sections.length} bagian)</span>
+            <span aria-hidden="true">→</span>
+            <span>2. Latihan ({lesson.quickChecks.length} soal)</span>
+            <span aria-hidden="true">→</span>
+            <span>3. Misi Praktik</span>
+          </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
             {status === "available" && (
@@ -195,7 +249,7 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
           <Card key={section.title}>
             <CardHeader>
               <CardTitle className="text-lg">{section.title}</CardTitle>
-              <CardDescription className="text-sm text-ink-secondary">
+              <CardDescription className="text-sm text-ink-secondary leading-relaxed">
                 {section.explanation}
               </CardDescription>
             </CardHeader>
@@ -206,15 +260,110 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
                 </div>
               )}
 
+              {section.formulaTable && (
+                <div className="rounded-xl border border-accent-100 bg-accent-50/60 overflow-hidden">
+                  <div className="divide-y divide-accent-100/80 text-xs sm:text-sm">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 px-4 py-2.5">
+                      <span className="inline-flex w-24 shrink-0 font-bold text-success">
+                        (+) Positif
+                      </span>
+                      <span className="font-medium text-navy-900">
+                        {section.formulaTable.positive}
+                      </span>
+                    </div>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 px-4 py-2.5">
+                      <span className="inline-flex w-24 shrink-0 font-bold text-error">
+                        (-) Negatif
+                      </span>
+                      <span className="font-medium text-navy-900">
+                        {section.formulaTable.negative}
+                      </span>
+                    </div>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 px-4 py-2.5">
+                      <span className="inline-flex w-24 shrink-0 font-bold text-accent-700">
+                        (?) Tanya
+                      </span>
+                      <span className="font-medium text-navy-900">
+                        {section.formulaTable.interrogative}
+                      </span>
+                    </div>
+                  </div>
+                  {section.formulaTable.note && (
+                    <div className="border-t border-accent-100 bg-surface/80 px-4 py-2 text-xs text-ink-secondary">
+                      <strong>Catatan:</strong> {section.formulaTable.note}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {section.comparisonTable && (
+                <div className="rounded-xl border border-border overflow-hidden">
+                  <div className="bg-surface-subtle px-4 py-2.5 border-b border-border">
+                    <p className="font-display text-xs sm:text-sm font-bold text-navy-900">
+                      {section.comparisonTable.title}
+                    </p>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs sm:text-sm border-collapse">
+                      <thead>
+                        <tr className="border-b border-border bg-surface-subtle/50 text-ink-secondary">
+                          <th className="px-4 py-2.5 font-semibold">
+                            {section.comparisonTable.columns[0]}
+                          </th>
+                          <th className="px-4 py-2.5 font-semibold">
+                            {section.comparisonTable.columns[1]}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/70">
+                        {section.comparisonTable.rows.map((row) => (
+                          <tr key={`${row.left}-${row.right}`}>
+                            <td className="px-4 py-2.5 font-medium text-navy-900 align-top">
+                              {row.left}
+                            </td>
+                            <td className="px-4 py-2.5 text-ink-secondary align-top">
+                              {row.right}
+                              {row.note && (
+                                <span className="block text-[11px] text-accent-700 mt-0.5">
+                                  {row.note}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {section.comparisonTable.note && (
+                    <div className="border-t border-border bg-surface-subtle/40 px-4 py-2 text-xs text-ink-secondary">
+                      <strong>Tips:</strong> {section.comparisonTable.note}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {section.examples.map((ex) => (
                   <div
                     key={ex.english}
                     className="rounded-xl border border-border bg-surface-subtle/50 p-3.5 space-y-1"
                   >
-                    <p className="font-display text-sm font-semibold text-navy-900">
-                      {ex.english}
-                    </p>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-display text-sm font-semibold text-navy-900">
+                        {ex.english}
+                      </p>
+                      {speechSupported && (
+                        <button
+                          type="button"
+                          onClick={() => speakEnglishPhrase(ex.english)}
+                          aria-label={`Dengarkan: ${ex.english}`}
+                          title="Putar pengucapan"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-ink-secondary hover:border-accent-200 hover:bg-accent-50 hover:text-accent-700 transition-colors cursor-pointer"
+                        >
+                          <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                     <p className="text-xs text-ink-secondary">
                       {ex.indonesian}
                     </p>
@@ -230,7 +379,7 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
               {section.commonMistake && (
                 <div className="rounded-xl border border-warning-border bg-warning-bg/70 p-4 space-y-1.5 text-sm">
                   <p className="font-semibold text-navy-900">
-                    Kesalahan Umum yang Perlu Dihindari
+                    Jebakan Khas Penutur Indonesia
                   </p>
                   <p className="text-error text-xs">
                     Salah: <s>{section.commonMistake.wrong}</s>
@@ -248,95 +397,183 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
         ))}
       </div>
 
-      {lesson.relatedVocabularyCategory && (
+      {lesson.keyTakeaways && lesson.keyTakeaways.length > 0 && (
         <Card variant="subtle">
-          <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <BookOpen
-                className="mt-0.5 h-5 w-5 shrink-0 text-accent-600"
-                aria-hidden="true"
-              />
-              <div>
-                <p className="font-display text-sm font-semibold text-navy-900">
-                  Latih Kosakata Terkait
-                </p>
-                <p className="text-xs text-ink-secondary">
-                  Perkuat materi ini dengan flashcard kategori{" "}
-                  <strong>{lesson.relatedVocabularyCategory}</strong>.
-                </p>
-              </div>
+          <CardHeader className="pb-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-accent-600" aria-hidden="true" />
+              <CardTitle className="text-base">Intisari Unit {lesson.order}</CardTitle>
             </div>
-            <Link
-              href={`/vocabulary?category=${encodeURIComponent(
-                lesson.relatedVocabularyCategory
-              )}`}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3.5 text-xs font-semibold text-navy-900 hover:bg-surface-muted"
-            >
-              Buka Vocabulary
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+          </CardHeader>
+          <CardContent className="pt-1">
+            <ul className="space-y-1.5 text-sm text-ink-secondary">
+              {lesson.keyTakeaways.map((point) => (
+                <li key={point} className="flex items-start gap-2">
+                  <CheckCircle2
+                    className="mt-0.5 h-4 w-4 shrink-0 text-success"
+                    aria-hidden="true"
+                  />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       )}
 
       <Card variant="elevated">
         <CardHeader>
-          <CardTitle className="text-lg">Cek Pemahaman Singkat</CardTitle>
-          <CardDescription>
-            Pilih jawaban yang menurut Anda paling tepat untuk mendapatkan
-            umpan balik langsung sebelum menyelesaikan lesson ini.
-          </CardDescription>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-1">
+              <CardTitle className="text-lg">
+                Latihan Bertingkat ({lesson.quickChecks.length} Soal)
+              </CardTitle>
+              <CardDescription>
+                {score.passThresholdPct > 0
+                  ? `Uji pemahaman konsep, produksi kalimat, dan ketelitian Anda. Minimal skor ${score.passThresholdPct}% untuk menuntaskan unit ini.`
+                  : "Pilih jawaban yang paling tepat untuk mendapatkan umpan balik langsung sebelum menyelesaikan unit ini."}
+              </CardDescription>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Badge variant="neutral">
+                {score.answeredCount}/{score.totalCount} dijawab
+              </Badge>
+              {score.allAnswered && (
+                <Badge variant={score.passed ? "success" : "warning"}>
+                  Skor: {score.correctCount}/{score.totalCount} ({score.percentage}%)
+                </Badge>
+              )}
+            </div>
+          </div>
         </CardHeader>
 
         <CardContent className="space-y-5">
           {lesson.quickChecks.map((qc, idx) => {
-            const selected = selectedAnswers[qc.id];
-            const hasAnswered = typeof selected === "number";
-            const isCorrect = selected === qc.correctIndex;
+            const checkType = qc.type ?? "multiple_choice";
+            const stageLabel = getPracticeStageLabel(qc.stage, checkType);
+            const submittedAnswer = answers[qc.id];
+            const hasAnswered = isLessonCheckAnswered(qc, submittedAnswer);
+            const isCorrect = hasAnswered && evaluateLessonCheck(qc, submittedAnswer);
 
             return (
               <div
                 key={qc.id}
                 className="rounded-xl border border-border bg-surface-subtle/40 p-4 space-y-3"
               >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Badge
+                    variant={
+                      checkType === "fill_blank"
+                        ? "accent"
+                        : checkType === "error_correction"
+                        ? "navy"
+                        : "neutral"
+                    }
+                  >
+                    {stageLabel}
+                  </Badge>
+                </div>
+
                 <p className="text-sm font-semibold text-navy-900">
                   {idx + 1}. {qc.question}
                 </p>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {qc.options.map((opt, optIdx) => {
-                    const isSelected = selected === optIdx;
-                    const showCorrect =
-                      hasAnswered && optIdx === qc.correctIndex;
-                    const showWrong =
-                      hasAnswered && isSelected && optIdx !== qc.correctIndex;
 
-                    return (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() => handleSelectOption(qc.id, optIdx)}
-                        className={cn(
-                          "rounded-xl border px-3.5 py-2.5 text-left text-sm font-medium transition-colors cursor-pointer",
-                          showCorrect
-                            ? "border-success bg-success-bg text-success"
-                            : showWrong
-                            ? "border-error bg-error-bg text-error"
-                            : isSelected
-                            ? "border-accent-600 bg-accent-50 text-accent-700"
-                            : "border-border-strong bg-surface text-navy-900 hover:bg-surface-subtle"
-                        )}
+                {checkType === "fill_blank" ? (
+                  <div className="space-y-2.5">
+                    <form
+                      onSubmit={(event) => handleSubmitFillBlank(event, qc.id)}
+                      className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                    >
+                      <div className="flex-1">
+                        <Input
+                          value={draftInputs[qc.id] ?? ""}
+                          onChange={(e) =>
+                            setDraftInputs((prev) => ({
+                              ...prev,
+                              [qc.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Ketik jawaban singkat di sini..."
+                          aria-label={`Jawaban soal nomor ${idx + 1}`}
+                        />
+                      </div>
+                      <Button
+                        type="submit"
+                        size="md"
+                        variant="primary"
+                        disabled={!(draftInputs[qc.id] ?? "").trim()}
                       >
-                        {opt}
-                      </button>
-                    );
-                  })}
-                </div>
+                        Periksa
+                      </Button>
+                    </form>
+
+                    {qc.hint && !hasAnswered && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRevealedHints((prev) => ({
+                              ...prev,
+                              [qc.id]: !prev[qc.id],
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 text-xs font-medium text-accent-700 hover:text-accent-600 cursor-pointer"
+                        >
+                          <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          {revealedHints[qc.id] ? "Sembunyikan Petunjuk" : "Lihat Petunjuk"}
+                        </button>
+                        {revealedHints[qc.id] && (
+                          <p className="mt-1 text-xs text-ink-secondary">
+                            Petunjuk: {qc.hint}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    className={cn(
+                      "grid gap-2",
+                      (qc.options?.length ?? 0) === 4
+                        ? "sm:grid-cols-2"
+                        : "sm:grid-cols-3"
+                    )}
+                  >
+                    {(qc.options ?? []).map((opt, optIdx) => {
+                      const isSelected = submittedAnswer === optIdx;
+                      const showCorrect = hasAnswered && optIdx === qc.correctIndex;
+                      const showWrong =
+                        hasAnswered && isSelected && optIdx !== qc.correctIndex;
+
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => handleSelectOption(qc.id, optIdx)}
+                          className={cn(
+                            "rounded-xl border px-3.5 py-2.5 text-left text-sm font-medium transition-colors cursor-pointer",
+                            showCorrect
+                              ? "border-success bg-success-bg text-success"
+                              : showWrong
+                              ? "border-error bg-error-bg text-error"
+                              : isSelected
+                              ? "border-accent-600 bg-accent-50 text-accent-700"
+                              : "border-border-strong bg-surface text-navy-900 hover:bg-surface-subtle"
+                          )}
+                        >
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {hasAnswered && (
                   <div
                     role="status"
                     className={cn(
-                      "flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed",
+                      "lp-motion-enter flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed",
                       isCorrect
                         ? "border-success-border bg-success-bg/70 text-navy-900"
                         : "border-warning-border bg-warning-bg/70 text-navy-900"
@@ -353,10 +590,20 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
                         aria-hidden="true"
                       />
                     )}
-                    <p>
-                      <strong>{isCorrect ? "Tepat!" : "Perlu diperhatikan:"}</strong>{" "}
-                      {qc.explanation}
-                    </p>
+                    <div className="space-y-0.5">
+                      <p>
+                        <strong>{isCorrect ? "Tepat!" : "Perlu diperhatikan:"}</strong>{" "}
+                        {qc.explanation}
+                      </p>
+                      {!isCorrect &&
+                        checkType === "fill_blank" &&
+                        qc.acceptedAnswers &&
+                        qc.acceptedAnswers.length > 0 && (
+                          <p className="font-semibold text-navy-900">
+                            Jawaban yang diterima: {qc.acceptedAnswers.join(" / ")}
+                          </p>
+                        )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -369,45 +616,156 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
             <>
               <span className="inline-flex items-center gap-2 text-sm font-medium text-success">
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                Lesson ini sudah tercatat selesai di progress Anda.
+                Unit ini sudah tercatat selesai di progress Anda.
               </span>
-              {nextLesson ? (
-                <Link
-                  href={`/learning-path/${nextLesson.id}`}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-accent-600 px-4 text-sm font-medium text-white hover:bg-accent-700"
-                >
-                  Lanjut ke Lesson {nextLesson.order}
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              ) : (
-                <Link
-                  href="/learning-path"
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-navy-900 px-4 text-sm font-medium text-white hover:bg-navy-800"
-                >
-                  Kembali ke Learning Path
-                </Link>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {score.answeredCount > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResetPractice}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Ulangi Latihan
+                  </Button>
+                )}
+                {nextLesson ? (
+                  <Link
+                    href={`/learning-path/${nextLesson.id}`}
+                    className="inline-flex h-10 items-center gap-2 rounded-xl bg-accent-600 px-4 text-sm font-medium text-white hover:bg-accent-700"
+                  >
+                    Lanjut ke Unit {nextLesson.order}
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <Link
+                    href="/learning-path"
+                    className="inline-flex h-10 items-center gap-2 rounded-xl bg-navy-900 px-4 text-sm font-medium text-white hover:bg-navy-800"
+                  >
+                    Kembali ke Learning Path
+                  </Link>
+                )}
+              </div>
             </>
           ) : (
             <>
               <span className="text-xs text-ink-muted">
-                {allQuickChecksAnswered
-                  ? "Semua cek pemahaman sudah dijawab. Anda siap menyelesaikan lesson ini."
-                  : "Jawab seluruh cek pemahaman di atas sebelum menandai lesson selesai."}
+                {!score.allAnswered
+                  ? `Jawab seluruh ${score.totalCount} soal di atas sebelum menandai unit selesai.`
+                  : !score.passed
+                  ? `Skor Anda ${score.percentage}%. Raih minimal ${score.passThresholdPct}% untuk menuntaskan unit ini (perbaiki jawaban atau ulangi latihan).`
+                  : `Luar biasa! Skor Anda ${score.percentage}% (${score.correctCount}/${score.totalCount}). Siap menandai unit selesai.`}
               </span>
-              <Button
-                type="button"
-                variant="accent"
-                disabled={!allQuickChecksAnswered}
-                onClick={() => completeLesson(lesson)}
-              >
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                Tandai Lesson Selesai
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                {score.answeredCount > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResetPractice}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Ulangi Latihan
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="accent"
+                  disabled={!score.passed}
+                  onClick={() => completeLesson(lesson)}
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  Tandai Unit Selesai
+                </Button>
+              </div>
             </>
           )}
         </CardFooter>
       </Card>
+
+      {lesson.practiceMission ? (
+        <Card variant="subtle">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Target className="h-5 w-5 text-accent-600" aria-hidden="true" />
+              <CardTitle className="text-base sm:text-lg">
+                {lesson.practiceMission.title}
+              </CardTitle>
+            </div>
+            <CardDescription>
+              Terapkan materi unit ini langsung ke modul latihan aktif agar ilmu tidak sekadar hafalan.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <ul className="space-y-2 text-sm text-ink-secondary">
+              {lesson.practiceMission.instructions.map((step) => (
+                <li key={step} className="flex items-start gap-2">
+                  <CheckSquare
+                    className="mt-0.5 h-4 w-4 shrink-0 text-navy-900"
+                    aria-hidden="true"
+                  />
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              {lesson.practiceMission.linkedModules.map((mod) => (
+                <Link
+                  key={mod.href}
+                  href={mod.href}
+                  className="group rounded-xl border border-border bg-surface p-3.5 transition-all duration-150 hover:border-accent-300 hover:bg-accent-50/40"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-display text-sm font-semibold text-navy-900 group-hover:text-accent-700">
+                      {mod.label}
+                    </span>
+                    <ArrowRight
+                      className="h-4 w-4 shrink-0 text-ink-muted group-hover:text-accent-600"
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-ink-secondary">
+                    {mod.description}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        lesson.relatedVocabularyCategory && (
+          <Card variant="subtle">
+            <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <BookOpen
+                  className="mt-0.5 h-5 w-5 shrink-0 text-accent-600"
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="font-display text-sm font-semibold text-navy-900">
+                    Latih Kosakata Terkait
+                  </p>
+                  <p className="text-xs text-ink-secondary">
+                    Perkuat materi ini dengan flashcard kategori{" "}
+                    <strong>{lesson.relatedVocabularyCategory}</strong>.
+                  </p>
+                </div>
+              </div>
+              <Link
+                href={`/vocabulary?category=${encodeURIComponent(
+                  lesson.relatedVocabularyCategory
+                )}`}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3.5 text-xs font-semibold text-navy-900 hover:bg-surface-muted"
+              >
+                Buka Vocabulary
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </CardContent>
+          </Card>
+        )
+      )}
     </div>
   );
 }

@@ -1,54 +1,13 @@
 import type {
-  CefrLevel,
   PronunciationSoundPair,
   PronunciationWordFocus,
 } from "../../types/learning";
+import {
+  callGeminiJson,
+  normalizeCefrLevel,
+  stripJsonCodeFences,
+} from "../ai/geminiClient.ts";
 import { cleanTranslationText } from "../dictionary/dictionaryTextUtils.ts";
-import { getGeminiApiKey } from "../dictionary/geminiDictionary.ts";
-
-const VALID_CEFR = new Set<CefrLevel>([
-  "Pre-A1",
-  "A1",
-  "A2",
-  "B1",
-  "B2",
-  "C1",
-  "C2",
-]);
-
-const GEMINI_PRONUNCIATION_MODELS = [
-  "gemini-flash-lite-latest",
-  "gemini-3.1-flash-lite",
-  "gemini-3-flash-preview",
-  "gemini-flash-latest",
-] as const;
-
-let cachedPronModel: string | null = null;
-
-function getCandidateModels(): string[] {
-  const custom = process.env.GEMINI_MODEL?.trim();
-  const list: string[] = [];
-  if (cachedPronModel) list.push(cachedPronModel);
-  if (custom && !list.includes(custom)) list.push(custom);
-  for (const model of GEMINI_PRONUNCIATION_MODELS) {
-    if (!list.includes(model)) list.push(model);
-  }
-  return list;
-}
-
-function stripJsonCodeFences(raw: string): string {
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return fenced ? fenced[1].trim() : trimmed;
-}
-
-function normalizeCefr(raw: unknown): CefrLevel {
-  if (typeof raw === "string") {
-    const trimmed = raw.trim() as CefrLevel;
-    if (VALID_CEFR.has(trimmed)) return trimmed;
-  }
-  return "B1";
-}
 
 function parseWordSide(raw: unknown): {
   word: string;
@@ -123,7 +82,7 @@ export function parseGeminiSoundPairsJson(
     results.push({
       id: `ai-pair-${timestamp}-${i + 1}`,
       title,
-      level: normalizeCefr(rec.level),
+      level: normalizeCefrLevel(rec.level, "B1"),
       focusNote,
       isAi: true,
       firstWord,
@@ -198,7 +157,7 @@ export function parseGeminiWordFocusJson(
       stressPattern,
       syllableCount: Math.max(1, Math.min(8, rawCount || 1)),
       meaning,
-      level: normalizeCefr(rec.level),
+      level: normalizeCefrLevel(rec.level, "B1"),
       tip,
       isAi: true,
     });
@@ -277,14 +236,6 @@ const WORD_FOCUS_SCHEMA = {
   required: ["words"],
 };
 
-interface GeminiApiResponse {
-  candidates?: {
-    content?: {
-      parts?: { text?: string }[];
-    };
-  }[];
-}
-
 export async function generateGeminiPronunciationItems(params: {
   mode: "sound_pairs" | "word_stress";
   excludeWords?: string[];
@@ -294,16 +245,6 @@ export async function generateGeminiPronunciationItems(params: {
   aiConfigured: boolean;
   error?: string;
 }> {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    return {
-      pairs: [],
-      words: [],
-      aiConfigured: false,
-      error: "GEMINI_API_KEY belum dikonfigurasi di .env.local.",
-    };
-  }
-
   const excludeList = (params.excludeWords ?? []).slice(0, 120).join(", ");
   const prompt =
     params.mode === "sound_pairs"
@@ -345,80 +286,71 @@ export async function generateGeminiPronunciationItems(params: {
   const schema =
     params.mode === "sound_pairs" ? SOUND_PAIRS_SCHEMA : WORD_FOCUS_SCHEMA;
 
-  for (const model of getCandidateModels()) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          model
-        )}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.8,
-              responseMimeType: "application/json",
-              responseSchema: schema,
-            },
-          }),
-          signal: AbortSignal.timeout(13000),
-        }
-      );
-
-      if (
-        res.status === 404 ||
-        res.status === 429 ||
-        res.status === 500 ||
-        res.status === 503
-      ) {
-        if (cachedPronModel === model) cachedPronModel = null;
-        continue;
-      }
-
-      if (!res.ok) {
-        return {
-          pairs: [],
-          words: [],
-          aiConfigured: true,
-          error: "Gagal menghubungi Gemini API saat ini.",
-        };
-      }
-
-      const data = (await res.json()) as GeminiApiResponse;
-      const text =
-        data.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text ?? "")
-          .join("") ?? "";
-
-      if (params.mode === "sound_pairs") {
+  if (params.mode === "sound_pairs") {
+    const result = await callGeminiJson<PronunciationSoundPair[]>({
+      prompt,
+      responseSchema: schema,
+      temperature: 0.8,
+      timeoutMs: 13000,
+      parse: (text) => {
         const pairs = parseGeminiSoundPairsJson(text);
-        if (pairs.length > 0) {
-          cachedPronModel = model;
-          return { pairs: pairs.slice(0, 4), words: [], aiConfigured: true };
-        }
-      } else {
-        const words = parseGeminiWordFocusJson(text);
-        if (words.length > 0) {
-          cachedPronModel = model;
-          return { pairs: [], words: words.slice(0, 6), aiConfigured: true };
-        }
-      }
+        return pairs.length > 0 ? pairs.slice(0, 4) : null;
+      },
+    });
 
-      continue;
-    } catch {
-      if (cachedPronModel === model) cachedPronModel = null;
-      continue;
+    if (!result.aiConfigured) {
+      return {
+        pairs: [],
+        words: [],
+        aiConfigured: false,
+        error: result.error ?? "GEMINI_API_KEY belum dikonfigurasi di .env.local.",
+      };
     }
+
+    if (!result.data) {
+      return {
+        pairs: [],
+        words: [],
+        aiConfigured: true,
+        error:
+          result.error ??
+          "Server AI sedang sibuk sementara. Coba klik lagi beberapa saat.",
+      };
+    }
+
+    return { pairs: result.data, words: [], aiConfigured: true };
   }
 
-  return {
-    pairs: [],
-    words: [],
-    aiConfigured: true,
-    error: "Server AI sedang sibuk sementara. Coba klik lagi beberapa saat.",
-  };
+  const result = await callGeminiJson<PronunciationWordFocus[]>({
+    prompt,
+    responseSchema: schema,
+    temperature: 0.8,
+    timeoutMs: 13000,
+    parse: (text) => {
+      const words = parseGeminiWordFocusJson(text);
+      return words.length > 0 ? words.slice(0, 6) : null;
+    },
+  });
+
+  if (!result.aiConfigured) {
+    return {
+      pairs: [],
+      words: [],
+      aiConfigured: false,
+      error: result.error ?? "GEMINI_API_KEY belum dikonfigurasi di .env.local.",
+    };
+  }
+
+  if (!result.data) {
+    return {
+      pairs: [],
+      words: [],
+      aiConfigured: true,
+      error:
+        result.error ??
+        "Server AI sedang sibuk sementara. Coba klik lagi beberapa saat.",
+    };
+  }
+
+  return { pairs: [], words: result.data, aiConfigured: true };
 }

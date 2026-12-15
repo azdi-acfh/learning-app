@@ -14,7 +14,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         type={type}
         aria-invalid={hasError || undefined}
         className={cn(
-          "flex h-10 w-full rounded-xl border bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted",
+          "flex h-10 w-full rounded-xl border bg-surface px-3.5 py-2 text-base sm:text-sm text-ink placeholder:text-ink-muted",
           "transition-colors duration-150",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600/25 focus-visible:border-accent-600",
           "disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60",

@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { CEFR_LEVELS, CEFR_LEVEL_LABELS } from "@/data/curriculum";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
-import type { StarterLevel } from "@/types/learning";
+import type { LearnerProfile, StarterLevel } from "@/types/learning";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -25,24 +25,128 @@ import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 
+interface SettingsProfileFormProps {
+  profile: LearnerProfile;
+  savedMessage: string | null;
+  onClearSavedMessage: () => void;
+  onSave: (input: {
+    name: string;
+    startingLevel: StarterLevel;
+    dailyTargetMinutes: number;
+  }) => void;
+}
+
+function SettingsProfileForm({
+  profile,
+  savedMessage,
+  onClearSavedMessage,
+  onSave,
+}: SettingsProfileFormProps) {
+  const [name, setName] = React.useState(profile.name);
+  const [startingLevel, setStartingLevel] = React.useState<StarterLevel>(
+    profile.startingLevel
+  );
+  const [dailyTargetMinutes, setDailyTargetMinutes] = React.useState(
+    String(profile.dailyTargetMinutes)
+  );
+
+  const handleSaveSettings = (event: React.FormEvent) => {
+    event.preventDefault();
+    onSave({
+      name,
+      startingLevel,
+      dailyTargetMinutes: Number(dailyTargetMinutes),
+    });
+  };
+
+  return (
+    <form onSubmit={handleSaveSettings}>
+      <CardContent className="grid gap-5 sm:grid-cols-2">
+        <FormField
+          id="settings-name"
+          label="Nama Panggilan"
+          hint="Ditampilkan pada sapaan di Dashboard."
+        >
+          <Input
+            id="settings-name"
+            value={name}
+            maxLength={50}
+            onChange={(e) => {
+              setName(e.target.value);
+              onClearSavedMessage();
+            }}
+            placeholder="Nama Anda (opsional)"
+          />
+        </FormField>
+
+        <FormField
+          id="settings-level"
+          label="Fokus Level Belajar"
+          hint="Pilih tingkat CEFR target Anda saat ini (Pre-A1 hingga C2)."
+        >
+          <Select
+            id="settings-level"
+            value={startingLevel}
+            onChange={(e) => {
+              setStartingLevel(e.target.value as StarterLevel);
+              onClearSavedMessage();
+            }}
+          >
+            {CEFR_LEVELS.map((lvl) => (
+              <option key={lvl} value={lvl}>
+                {CEFR_LEVEL_LABELS[lvl]}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+
+        <FormField
+          id="settings-target"
+          label="Target Belajar Harian"
+          hint="Rekomendasi awal adalah 30 menit per hari."
+        >
+          <Select
+            id="settings-target"
+            value={dailyTargetMinutes}
+            onChange={(e) => {
+              setDailyTargetMinutes(e.target.value);
+              onClearSavedMessage();
+            }}
+          >
+            <option value="15">15 menit / hari</option>
+            <option value="30">30 menit / hari</option>
+            <option value="45">45 menit / hari</option>
+            <option value="60">60 menit / hari</option>
+          </Select>
+        </FormField>
+
+        {savedMessage && (
+          <div
+            role="status"
+            className="sm:col-span-2 flex items-center gap-2 rounded-xl border border-success-border bg-success-bg px-4 py-3 text-sm font-medium text-success"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{savedMessage}</span>
+          </div>
+        )}
+      </CardContent>
+
+      <CardFooter className="justify-end">
+        <Button type="submit" variant="primary">
+          <Save className="h-4 w-4" aria-hidden="true" />
+          Simpan Perubahan
+        </Button>
+      </CardFooter>
+    </form>
+  );
+}
+
 export function SettingsClient() {
   const { state, isHydrated, updateProfile, resetProgress } =
     useLearningProgress();
 
-  const [name, setName] = React.useState("");
-  const [startingLevel, setStartingLevel] =
-    React.useState<StarterLevel>("Pre-A1");
-  const [dailyTargetMinutes, setDailyTargetMinutes] = React.useState("30");
-  const [initializedForProfile, setInitializedForProfile] = React.useState(false);
   const [savedMessage, setSavedMessage] = React.useState<string | null>(null);
   const [confirmReset, setConfirmReset] = React.useState(false);
-
-  if (isHydrated && !initializedForProfile) {
-    setName(state.profile.name);
-    setStartingLevel(state.profile.startingLevel);
-    setDailyTargetMinutes(String(state.profile.dailyTargetMinutes));
-    setInitializedForProfile(true);
-  }
 
   if (!isHydrated) {
     return (
@@ -53,13 +157,12 @@ export function SettingsClient() {
     );
   }
 
-  const handleSaveSettings = (event: React.FormEvent) => {
-    event.preventDefault();
-    updateProfile({
-      name,
-      startingLevel,
-      dailyTargetMinutes: Number(dailyTargetMinutes),
-    });
+  const handleSaveSettings = (input: {
+    name: string;
+    startingLevel: StarterLevel;
+    dailyTargetMinutes: number;
+  }) => {
+    updateProfile(input);
     setSavedMessage("Pengaturan profil belajar berhasil disimpan.");
   };
 
@@ -76,9 +179,6 @@ export function SettingsClient() {
 
   const handleReset = () => {
     resetProgress();
-    setName("");
-    setStartingLevel("Pre-A1");
-    setDailyTargetMinutes("30");
     setConfirmReset(false);
     setSavedMessage("Seluruh data progress lokal berhasil direset.");
   };
@@ -100,84 +200,15 @@ export function SettingsClient() {
           </CardDescription>
         </CardHeader>
 
-        <form onSubmit={handleSaveSettings}>
-          <CardContent className="grid gap-5 sm:grid-cols-2">
-            <FormField
-              id="settings-name"
-              label="Nama Panggilan"
-              hint="Ditampilkan pada sapaan di Dashboard."
-            >
-              <Input
-                id="settings-name"
-                value={name}
-                maxLength={50}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (savedMessage) setSavedMessage(null);
-                }}
-                placeholder="Nama Anda (opsional)"
-              />
-            </FormField>
-
-            <FormField
-              id="settings-level"
-              label="Fokus Level Belajar"
-              hint="Pilih tingkat CEFR target Anda saat ini (Pre-A1 hingga C2)."
-            >
-              <Select
-                id="settings-level"
-                value={startingLevel}
-                onChange={(e) => {
-                  setStartingLevel(e.target.value as StarterLevel);
-                  if (savedMessage) setSavedMessage(null);
-                }}
-              >
-                {CEFR_LEVELS.map((lvl) => (
-                  <option key={lvl} value={lvl}>
-                    {CEFR_LEVEL_LABELS[lvl]}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-
-            <FormField
-              id="settings-target"
-              label="Target Belajar Harian"
-              hint="Rekomendasi awal adalah 30 menit per hari."
-            >
-              <Select
-                id="settings-target"
-                value={dailyTargetMinutes}
-                onChange={(e) => {
-                  setDailyTargetMinutes(e.target.value);
-                  if (savedMessage) setSavedMessage(null);
-                }}
-              >
-                <option value="15">15 menit / hari</option>
-                <option value="30">30 menit / hari</option>
-                <option value="45">45 menit / hari</option>
-                <option value="60">60 menit / hari</option>
-              </Select>
-            </FormField>
-
-            {savedMessage && (
-              <div
-                role="status"
-                className="sm:col-span-2 flex items-center gap-2 rounded-xl border border-success-border bg-success-bg px-4 py-3 text-sm font-medium text-success"
-              >
-                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{savedMessage}</span>
-              </div>
-            )}
-          </CardContent>
-
-          <CardFooter className="justify-end">
-            <Button type="submit" variant="primary">
-              <Save className="h-4 w-4" aria-hidden="true" />
-              Simpan Perubahan
-            </Button>
-          </CardFooter>
-        </form>
+        <SettingsProfileForm
+          key={state.profile.updatedAt}
+          profile={state.profile}
+          savedMessage={savedMessage}
+          onClearSavedMessage={() => {
+            if (savedMessage) setSavedMessage(null);
+          }}
+          onSave={handleSaveSettings}
+        />
       </Card>
 
       <Card>

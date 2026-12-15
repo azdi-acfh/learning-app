@@ -3,14 +3,44 @@ import {
   PRONUNCIATION_SOUND_PAIRS,
   PRONUNCIATION_WORD_FOCUS,
 } from "@/data/pronunciation/pronunciationItems";
+import {
+  getClientIdentifier,
+  sharedApiRateLimiter,
+} from "@/lib/api/rateLimit";
 import { generateGeminiPronunciationItems } from "@/lib/pronunciation/geminiPronunciation";
+
+const PRONUNCIATION_RATE_LIMIT = { limit: 15, windowMs: 60_000 };
 
 interface RequestBody {
   mode?: "sound_pairs" | "word_stress";
   excludeWords?: unknown;
 }
 
+export const maxDuration = 30;
+
 export async function POST(request: NextRequest) {
+  const clientIp = getClientIdentifier(request.headers);
+  const rateCheck = sharedApiRateLimiter.check(
+    `pronunciation:${clientIp}`,
+    PRONUNCIATION_RATE_LIMIT
+  );
+  if (!rateCheck.allowed) {
+    return NextResponse.json(
+      {
+        pairs: [],
+        words: [],
+        aiConfigured: true,
+        fallback: true,
+        error:
+          "Permintaan generator pelafalan AI terlalu cepat. Coba lagi sebentar lagi.",
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateCheck.retryAfterSeconds) },
+      }
+    );
+  }
+
   let body: RequestBody;
   try {
     body = (await request.json()) as RequestBody;
@@ -47,7 +77,7 @@ export async function POST(request: NextRequest) {
 
   const filteredPairs = generated.pairs.filter(
     (p) =>
-      !excludeSet.has(p.firstWord.word.toLowerCase()) ||
+      !excludeSet.has(p.firstWord.word.toLowerCase()) &&
       !excludeSet.has(p.secondWord.word.toLowerCase())
   );
   const filteredWords = generated.words.filter(
