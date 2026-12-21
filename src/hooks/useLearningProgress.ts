@@ -30,6 +30,7 @@ import {
   loadLearningProgress,
   recordDailyPlanActivity,
   recordQuizAttempt,
+  recordSeenPlacementQuestions,
   recordSkillPractice,
   recordVocabularyPractice,
   removeActivityEntry,
@@ -165,6 +166,17 @@ export function useLearningProgress() {
       const current = getClientSnapshot().state;
       const next = updateStartingLevel(current, level);
       persist(next);
+    },
+    [persist]
+  );
+
+  const recordPlacementSessionIds = React.useCallback(
+    (questionIds: readonly string[]) => {
+      const current = getClientSnapshot().state;
+      const next = recordSeenPlacementQuestions(current, questionIds);
+      if (next !== current) {
+        persist(next);
+      }
     },
     [persist]
   );
@@ -367,6 +379,7 @@ export function useLearningProgress() {
     completeOnboarding,
     setDailyTarget,
     setStartingLevel,
+    recordPlacementSessionIds,
     logDailyPlanStep,
     undoDailyPlanStep,
     startLesson,

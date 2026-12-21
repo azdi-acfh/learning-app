@@ -1,14 +1,8 @@
-import type { StarterLevel } from "../../types/learning";
+import { PLACEMENT_QUESTION_BANK } from "../../data/learning/placementQuestionBank.ts";
+import type { PlacementQuestion, StarterLevel } from "../../types/learning";
+import { normalizeCefrLevel, stripJsonCodeFences } from "../ai/geminiClient.ts";
 
-export interface PlacementQuestion {
-  id: string;
-  level: StarterLevel;
-  skillFocus: string;
-  prompt: string;
-  options: string[];
-  correctIndex: number;
-  explanation: string;
-}
+export type { PlacementQuestion };
 
 export const PLACEMENT_CEFR_ORDER: readonly StarterLevel[] = [
   "Pre-A1",
@@ -20,190 +14,345 @@ export const PLACEMENT_CEFR_ORDER: readonly StarterLevel[] = [
   "C2",
 ];
 
-export const PLACEMENT_TEST_QUESTIONS: readonly PlacementQuestion[] = [
-  // Pre-A1 (Questions 1-2)
-  {
-    id: "pt-pre-a1-1",
-    level: "Pre-A1",
-    skillFocus: "Nominal Sentence (To Be)",
-    prompt: "My younger sister ___ twenty years old and ___ very diligent.",
-    options: ["have / is", "is / is", "are / is", "is / are"],
-    correctIndex: 1,
-    explanation:
-      "Dalam bahasa Inggris, usia dan kata sifat (diligent) sama-sama memakai 'to be'. Untuk subjek tunggal 'My younger sister', gunakan 'is'.",
-  },
-  {
-    id: "pt-pre-a1-2",
-    level: "Pre-A1",
-    skillFocus: "Pronouns (Subject & Possessive)",
-    prompt: "Rina and I are classmates. ___ always bring ___ dictionaries to class.",
-    options: ["They / their", "We / our", "Us / our", "We / us"],
-    correctIndex: 1,
-    explanation:
-      "'Rina and I' = 'We' (subjek), sedangkan kepemilikan sebelum kata benda 'dictionaries' adalah 'our'.",
-  },
-  // A1 (Questions 3-4)
-  {
-    id: "pt-a1-1",
-    level: "A1",
-    skillFocus: "Verbal Simple Present & Articles",
-    prompt: "___ your brother work in Bandung? It takes ___ hour by train.",
-    options: ["Does / an", "Do / a", "Is / an", "Does / a"],
-    correctIndex: 0,
-    explanation:
-      "Pertanyaan Verbal untuk subjek tunggal 'your brother' memakai 'Does', sedangkan 'hour' berbunyi vokal /ˈaʊər/ sehingga memakai 'an'.",
-  },
-  {
-    id: "pt-a1-2",
-    level: "A1",
-    skillFocus: "Simple Past (Verbal Negative)",
-    prompt: "I was exhausted last night, so I ___ to the gym.",
-    options: ["wasn't go", "didn't went", "didn't go", "don't went"],
-    correctIndex: 2,
-    explanation:
-      "Kalimat negatif Simple Past Verbal memakai 'didn't + V1 murni' ('didn't go'), bukan 'wasn't go' atau 'didn't went'.",
-  },
-  // A2 (Questions 5-6)
-  {
-    id: "pt-a2-1",
-    level: "A2",
-    skillFocus: "Comparatives",
-    prompt: "This online course is much ___ organized and ___ effective than the old handbook.",
-    options: [
-      "more / more",
-      "better / more",
-      "good / most",
-      "well / as",
-    ],
-    correctIndex: 1,
-    explanation:
-      "'Better organized' menggunakan bentuk komparatif tak beraturan ('better'), sedangkan kata sifat panjang 'effective' memakai 'more effective than'.",
-  },
-  {
-    id: "pt-a2-2",
-    level: "A2",
-    skillFocus: "Past Continuous + Simple Past",
-    prompt: "We ___ dinner when the electricity suddenly ___ out.",
-    options: [
-      "cooked / went",
-      "were cooking / went",
-      "were cooking / was going",
-      "are cooking / went",
-    ],
-    correctIndex: 1,
-    explanation:
-      "Aktivitas yang sedang berlangsung di masa lalu ('were cooking') disela oleh kejadian singkat tiba-tiba ('went out').",
-  },
-  // B1 (Questions 7-8)
-  {
-    id: "pt-b1-1",
-    level: "B1",
-    skillFocus: "Present Perfect",
-    prompt: "Dina ___ in Yogyakarta since 2021, so she knows the city well.",
-    options: ["lives", "lived", "has lived", "is living"],
-    correctIndex: 2,
-    explanation:
-      "Penanda 'since 2021' untuk keadaan yang dimulai di masa lalu dan masih berlanjut hingga sekarang menggunakan Present Perfect ('has lived').",
-  },
-  {
-    id: "pt-b1-2",
-    level: "B1",
-    skillFocus: "Conditional Type 2",
-    prompt: "If I ___ more free time this semester, I would join the debate club.",
-    options: ["have", "had", "would have", "will have"],
-    correctIndex: 1,
-    explanation:
-      "Conditional Type 2 (pengandaian saat ini) memakai pola 'If + Simple Past (had), S + would + V1'.",
-  },
-  // B2 (Questions 9-10)
-  {
-    id: "pt-b2-1",
-    level: "B2",
-    skillFocus: "Passive Voice (Continuous)",
-    prompt: "Please take the stairs; the main elevator ___ right now.",
-    options: [
-      "is repairing",
-      "repaired",
-      "is being repaired",
-      "has repaired",
-    ],
-    correctIndex: 2,
-    explanation:
-      "'The main elevator' menerima tindakan perbaikan yang sedang berlangsung sekarang, sehingga bentuk pasifnya adalah 'is being repaired'.",
-  },
-  {
-    id: "pt-b2-2",
-    level: "B2",
-    skillFocus: "Modals of Past Deduction",
-    prompt: "Budi isn't answering his phone and his car is gone. He ___ already for the airport.",
-    options: [
-      "must leave",
-      "must have left",
-      "should leave",
-      "could leaving",
-    ],
-    correctIndex: 1,
-    explanation:
-      "Untuk kesimpulan logis atas kejadian yang sudah terjadi di masa lalu berdasarkan bukti kuat, gunakan 'must have + V3' ('must have left').",
-  },
-  // C1 (Questions 11-12)
-  {
-    id: "pt-c1-1",
-    level: "C1",
-    skillFocus: "Negative Inversion",
-    prompt: "Not only ___ the presentation early, but she also answered every technical question clearly.",
-    options: [
-      "she finished",
-      "did she finish",
-      "finished she",
-      "had she finishing",
-    ],
-    correctIndex: 1,
-    explanation:
-      "Ketika kalimat diawali frasa negatif/pembatas seperti 'Not only', susunan subjek dan auxiliary dibalik (inversi): 'did she finish'.",
-  },
-  {
-    id: "pt-c1-2",
-    level: "C1",
-    skillFocus: "Mixed Conditionals",
-    prompt: "If he had accepted the scholarship two years ago, he ___ in Melbourne now.",
-    options: [
-      "would study",
-      "would have studied",
-      "would be studying",
-      "will be studying",
-    ],
-    correctIndex: 2,
-    explanation:
-      "Mixed Conditional (syarat lampau 'had accepted' dengan dampak masa kini 'now') memakai 'would be + V-ing' atau 'would + V1'.",
-  },
-  // C2 (Questions 13-14)
-  {
-    id: "pt-c2-1",
-    level: "C2",
-    skillFocus: "Mandative Subjunctive",
-    prompt: "The committee insisted that the revised proposal ___ submitted before Friday.",
-    options: ["is", "was", "be", "would be"],
-    correctIndex: 2,
-    explanation:
-      "Setelah verba tuntutan formal seperti 'insist that', bentuk Subjunctive menggunakan bare infinitive 'be' terlepas dari subjeknya.",
-  },
-  {
-    id: "pt-c2-2",
-    level: "C2",
-    skillFocus: "Academic Collocation & Nuance",
-    prompt: "The new policy successfully ___ the administrative bottleneck without compromising transparency.",
-    options: [
-      "alleviated",
-      "evaporated",
-      "exaggerated",
-      "prohibited",
-    ],
-    correctIndex: 0,
-    explanation:
-      "Kolokasi akademik yang tepat untuk meringankan hambatan sistem ('bottleneck') adalah 'alleviated' (meringankan/mengurangi).",
-  },
-];
+export const PLACEMENT_TEST_QUESTIONS: readonly PlacementQuestion[] =
+  PLACEMENT_QUESTION_BANK;
+
+export const QUESTIONS_PER_PLACEMENT_LEVEL = 2;
+
+export interface BuildPlacementSessionOptions {
+  bank?: readonly PlacementQuestion[];
+  seenQuestionIds?: readonly string[];
+  perLevelCount?: number;
+  shuffleOptions?: boolean;
+  randomFn?: () => number;
+}
+
+export interface PlacementSessionResult {
+  questions: PlacementQuestion[];
+  usedBankIds: string[];
+  exhaustedBank: boolean;
+}
+
+export function shuffleWithRandom<T>(
+  items: readonly T[],
+  randomFn: () => number = Math.random
+): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const raw = randomFn();
+    const bounded = Number.isFinite(raw) ? Math.min(0.999999999, Math.max(0, raw)) : 0;
+    const j = Math.floor(bounded * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+/**
+ * Shuffles the 4 options of a placement question while preserving the true correctIndex.
+ */
+export function shuffleQuestionOptions(
+  question: PlacementQuestion,
+  randomFn: () => number = Math.random
+): PlacementQuestion {
+  const indexed = question.options.map((text, idx) => ({
+    text,
+    isCorrect: idx === question.correctIndex,
+  }));
+  const shuffled = shuffleWithRandom(indexed, randomFn);
+  const newCorrectIndex = shuffled.findIndex((item) => item.isCorrect);
+
+  return {
+    ...question,
+    options: shuffled.map((item) => item.text),
+    correctIndex: newCorrectIndex >= 0 ? newCorrectIndex : 0,
+  };
+}
+
+/**
+ * Builds a balanced 14-question diagnostic session (2 per CEFR level Pre-A1..C2),
+ * prioritizing unseen questions from the 140-question curated bank and shuffling A-D options.
+ */
+export function buildPlacementSession(
+  options: BuildPlacementSessionOptions = {}
+): PlacementSessionResult {
+  const bank = options.bank ?? PLACEMENT_QUESTION_BANK;
+  const seenSet = new Set(options.seenQuestionIds ?? []);
+  const perLevel = Math.max(
+    1,
+    options.perLevelCount ?? QUESTIONS_PER_PLACEMENT_LEVEL
+  );
+  const shouldShuffleOptions = options.shuffleOptions ?? true;
+  const randomFn = options.randomFn ?? Math.random;
+
+  const selectedQuestions: PlacementQuestion[] = [];
+  const usedBankIds: string[] = [];
+  let exhaustedBank = false;
+
+  for (const level of PLACEMENT_CEFR_ORDER) {
+    const band = bank.filter((q) => q.level === level);
+    const unseen = shuffleWithRandom(
+      band.filter((q) => !seenSet.has(q.id)),
+      randomFn
+    );
+    const seen = shuffleWithRandom(
+      band.filter((q) => seenSet.has(q.id)),
+      randomFn
+    );
+
+    const picks: PlacementQuestion[] = [...unseen.slice(0, perLevel)];
+    if (picks.length < perLevel) {
+      exhaustedBank = true;
+      const needed = perLevel - picks.length;
+      picks.push(...seen.slice(0, needed));
+    }
+
+    for (const q of picks) {
+      usedBankIds.push(q.id);
+      selectedQuestions.push(
+        shouldShuffleOptions ? shuffleQuestionOptions(q, randomFn) : { ...q }
+      );
+    }
+  }
+
+  return {
+    questions: selectedQuestions,
+    usedBankIds,
+    exhaustedBank,
+  };
+}
+
+export interface CompletedSentencePart {
+  text: string;
+  isAnswer: boolean;
+}
+
+/**
+ * Splits a prompt containing one or more `___` blanks and interleaves the
+ * corresponding correct option parts (splitting `"part1 / part2"` on multi-blank items).
+ */
+export function buildCompletedSentenceParts(
+  prompt: string,
+  correctOption: string
+): CompletedSentencePart[] {
+  const segments = prompt.split("___");
+  const blankCount = segments.length - 1;
+  if (blankCount <= 0) {
+    return [{ text: prompt, isAnswer: false }];
+  }
+
+  const splitAnswers =
+    blankCount >= 2 && correctOption.includes(" / ")
+      ? correctOption.split(" / ").map((part) => part.trim())
+      : null;
+
+  const parts: CompletedSentencePart[] = [];
+  for (let i = 0; i < segments.length; i += 1) {
+    if (segments[i].length > 0) {
+      parts.push({ text: segments[i], isAnswer: false });
+    }
+    if (i < blankCount) {
+      const answerText =
+        splitAnswers && splitAnswers.length === blankCount
+          ? splitAnswers[i]
+          : correctOption;
+      parts.push({ text: answerText, isAnswer: true });
+    }
+  }
+
+  return parts;
+}
+
+export interface ParsedGeminiPlacementSession {
+  questions: PlacementQuestion[];
+  aiCount: number;
+  patchedCount: number;
+}
+
+/**
+ * Validates raw Gemini JSON output for a 14-question CEFR placement test.
+ * Ensures each CEFR level has exact `perLevelCount` slots by auto-patching any
+ * missing/malformed slots from the curated 140-question bank.
+ */
+export function parseGeminiPlacementQuestionsJson(
+  rawText: string,
+  options: {
+    bank?: readonly PlacementQuestion[];
+    seenQuestionIds?: readonly string[];
+    randomFn?: () => number;
+    batchTag?: string;
+  } = {}
+): ParsedGeminiPlacementSession | null {
+  const cleaned = stripJsonCodeFences(rawText);
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(cleaned);
+  } catch {
+    return null;
+  }
+
+  if (
+    !parsedJson ||
+    typeof parsedJson !== "object" ||
+    !Array.isArray((parsedJson as { questions?: unknown }).questions)
+  ) {
+    return null;
+  }
+
+  const rawList = (parsedJson as { questions: unknown[] }).questions;
+  const randomFn = options.randomFn ?? Math.random;
+  const batchTag =
+    options.batchTag ??
+    `${Date.now().toString(36)}-${Math.floor(randomFn() * 10000).toString(36)}`;
+
+  const byLevel = new Map<StarterLevel, PlacementQuestion[]>();
+  for (const level of PLACEMENT_CEFR_ORDER) {
+    byLevel.set(level, []);
+  }
+
+  const seenPrompts = new Set<string>();
+  let totalValidAi = 0;
+
+  for (let i = 0; i < rawList.length; i += 1) {
+    const item = rawList[i];
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+
+    const level = normalizeCefrLevel(obj.level, "Pre-A1");
+    if (
+      typeof obj.level !== "string" ||
+      !PLACEMENT_CEFR_ORDER.includes(obj.level.trim() as StarterLevel)
+    ) {
+      continue;
+    }
+
+    const bucket = byLevel.get(level);
+    if (!bucket || bucket.length >= QUESTIONS_PER_PLACEMENT_LEVEL) {
+      continue;
+    }
+
+    const prompt = typeof obj.prompt === "string" ? obj.prompt.trim() : "";
+    const skillFocus =
+      typeof obj.skillFocus === "string" ? obj.skillFocus.trim() : "";
+    const explanation =
+      typeof obj.explanation === "string" ? obj.explanation.trim() : "";
+    const rawKeyRule =
+      typeof obj.keyRule === "string" ? obj.keyRule.trim().slice(0, 160) : "";
+    const rawDistractorNote =
+      typeof obj.distractorNote === "string"
+        ? obj.distractorNote.trim().slice(0, 360)
+        : "";
+    const rawTranslation =
+      typeof obj.translation === "string"
+        ? obj.translation.trim().slice(0, 280)
+        : "";
+
+    if (
+      prompt.length < 10 ||
+      prompt.length > 320 ||
+      skillFocus.length < 2 ||
+      explanation.length < 10
+    ) {
+      continue;
+    }
+
+    const normalizedPromptKey = prompt.toLowerCase();
+    if (seenPrompts.has(normalizedPromptKey)) continue;
+
+    if (!Array.isArray(obj.options)) continue;
+    const cleanOptions: string[] = [];
+    const seenOptionKeys = new Set<string>();
+    for (const opt of obj.options) {
+      if (typeof opt !== "string") continue;
+      const trimmedOpt = opt.trim();
+      const optKey = trimmedOpt.toLowerCase();
+      if (!trimmedOpt || seenOptionKeys.has(optKey)) continue;
+      seenOptionKeys.add(optKey);
+      cleanOptions.push(trimmedOpt);
+    }
+
+    if (cleanOptions.length !== 4) continue;
+
+    let correctIndex = -1;
+    if (
+      typeof obj.correctIndex === "number" &&
+      Number.isInteger(obj.correctIndex) &&
+      obj.correctIndex >= 0 &&
+      obj.correctIndex < 4
+    ) {
+      correctIndex = obj.correctIndex;
+    } else if (typeof obj.correctAnswer === "string") {
+      const answerKey = obj.correctAnswer.trim().toLowerCase();
+      correctIndex = cleanOptions.findIndex(
+        (opt) => opt.toLowerCase() === answerKey
+      );
+    }
+
+    if (correctIndex < 0 || correctIndex > 3) continue;
+
+    seenPrompts.add(normalizedPromptKey);
+    totalValidAi += 1;
+
+    const candidate: PlacementQuestion = {
+      id: `ai-pt-${level.toLowerCase()}-${batchTag}-${bucket.length + 1}`,
+      level,
+      skillFocus: skillFocus.slice(0, 60),
+      prompt,
+      options: cleanOptions,
+      correctIndex,
+      explanation,
+      ...(rawKeyRule ? { keyRule: rawKeyRule } : {}),
+      ...(rawDistractorNote ? { distractorNote: rawDistractorNote } : {}),
+      ...(rawTranslation ? { translation: rawTranslation } : {}),
+      isAi: true,
+    };
+
+    bucket.push(shuffleQuestionOptions(candidate, randomFn));
+  }
+
+  // Require at least 6 valid AI questions overall; otherwise let caller fall back cleanly.
+  if (totalValidAi < 6) {
+    return null;
+  }
+
+  const fallbackPool = buildPlacementSession({
+    bank: options.bank ?? PLACEMENT_QUESTION_BANK,
+    seenQuestionIds: options.seenQuestionIds,
+    perLevelCount: QUESTIONS_PER_PLACEMENT_LEVEL,
+    shuffleOptions: true,
+    randomFn,
+  }).questions;
+
+  const finalQuestions: PlacementQuestion[] = [];
+  let aiCount = 0;
+  let patchedCount = 0;
+
+  for (const level of PLACEMENT_CEFR_ORDER) {
+    const aiBucket = byLevel.get(level) ?? [];
+    for (const aiQ of aiBucket) {
+      finalQuestions.push(aiQ);
+      aiCount += 1;
+    }
+
+    const missing = QUESTIONS_PER_PLACEMENT_LEVEL - aiBucket.length;
+    if (missing > 0) {
+      const patches = fallbackPool
+        .filter((q) => q.level === level)
+        .slice(0, missing);
+      for (const patchQ of patches) {
+        finalQuestions.push(patchQ);
+        patchedCount += 1;
+      }
+    }
+  }
+
+  return {
+    questions: finalQuestions,
+    aiCount,
+    patchedCount,
+  };
+}
 
 export interface PlacementLevelScore {
   level: StarterLevel;

@@ -81,6 +81,21 @@ export interface LearningProgressState {
   writingDrafts: WritingDraft[];
   activities: ActivityEntry[];
   archivedSkillTotals?: Partial<Record<SkillId, ArchivedSkillTotals>>;
+  seenPlacementQuestionIds?: string[];
+}
+
+export interface PlacementQuestion {
+  id: string;
+  level: StarterLevel;
+  skillFocus: string;
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  keyRule?: string;
+  distractorNote?: string;
+  translation?: string;
+  isAi?: boolean;
 }
 
 export interface SkillMetadata {

@@ -20,6 +20,7 @@ export const DEFAULT_DAILY_MINUTES = 30;
 export const MIN_DAILY_MINUTES = 5;
 export const MAX_DAILY_MINUTES = 180;
 export const MAX_STORED_ACTIVITIES = 100;
+export const MAX_SEEN_PLACEMENT_IDS = 126;
 
 const VALID_CEFR_LEVELS: ReadonlySet<CefrLevel> = new Set<CefrLevel>([
   "Pre-A1",
@@ -358,6 +359,21 @@ function normalizeCustomVocabulary(rawList: unknown): VocabularyItem[] {
   return items;
 }
 
+function normalizeSeenPlacementIds(rawIds: unknown): string[] | undefined {
+  if (!Array.isArray(rawIds)) return undefined;
+  const deduped: string[] = [];
+  const seen = new Set<string>();
+  for (const id of rawIds) {
+    if (typeof id !== "string") continue;
+    const trimmed = id.trim();
+    if (!trimmed || trimmed.startsWith("ai-pt-") || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    deduped.push(trimmed);
+  }
+  if (deduped.length === 0) return undefined;
+  return deduped.slice(-MAX_SEEN_PLACEMENT_IDS);
+}
+
 function normalizeArchivedSkillTotals(
   rawTotals: unknown
 ): Partial<Record<SkillId, ArchivedSkillTotals>> | undefined {
@@ -436,6 +452,9 @@ export function validateAndNormalizeState(raw: unknown): {
   const archivedSkillTotals = normalizeArchivedSkillTotals(
     raw.archivedSkillTotals
   );
+  const seenPlacementQuestionIds = normalizeSeenPlacementIds(
+    raw.seenPlacementQuestionIds
+  );
 
   return {
     valid: true,
@@ -452,6 +471,7 @@ export function validateAndNormalizeState(raw: unknown): {
       writingDrafts: normalizeWritingDrafts(raw.writingDrafts),
       activities: normalizeActivities(raw.activities),
       ...(archivedSkillTotals ? { archivedSkillTotals } : {}),
+      ...(seenPlacementQuestionIds ? { seenPlacementQuestionIds } : {}),
     },
   };
 }
@@ -591,6 +611,47 @@ export function updateStartingLevel(
       startingLevel,
       updatedAt: nowIso,
     },
+  };
+}
+
+export function recordSeenPlacementQuestions(
+  state: LearningProgressState,
+  questionIds: readonly string[],
+  nowIso: string = new Date().toISOString()
+): LearningProgressState {
+  const existing = state.seenPlacementQuestionIds ?? [];
+  const merged = [...existing];
+  const seenSet = new Set(existing);
+
+  let changed = false;
+  for (const rawId of questionIds) {
+    const id = typeof rawId === "string" ? rawId.trim() : "";
+    if (!id || id.startsWith("ai-pt-")) continue;
+    if (seenSet.has(id)) {
+      const idx = merged.indexOf(id);
+      if (idx !== -1 && idx !== merged.length - 1) {
+        merged.splice(idx, 1);
+        merged.push(id);
+        changed = true;
+      }
+      continue;
+    }
+    seenSet.add(id);
+    merged.push(id);
+    changed = true;
+  }
+
+  if (!changed) {
+    return state;
+  }
+
+  return {
+    ...state,
+    profile: {
+      ...state.profile,
+      updatedAt: nowIso,
+    },
+    seenPlacementQuestionIds: merged.slice(-MAX_SEEN_PLACEMENT_IDS),
   };
 }
 
