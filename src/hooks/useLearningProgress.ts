@@ -6,6 +6,8 @@ import type {
   DailyPlanTemplateItem,
   LearningProgressState,
   LessonItem,
+  LessonPracticeDraft,
+  LessonReturnContext,
   SkillId,
   StarterLevel,
   VocabularyItem,
@@ -15,6 +17,7 @@ import {
   LEARNING_STORAGE_KEY,
   applyOnboardingProfile,
   clearLearningProgress,
+  clearLessonPracticeDraft,
   clearTodayActivities,
   completeLessonProgress,
   createDefaultProgressState,
@@ -36,7 +39,9 @@ import {
   removeActivityEntry,
   saveCustomVocabulary,
   saveLearningProgress,
+  saveLessonPracticeDraft,
   saveWritingDraft,
+  setActiveMissionReturn,
   setVocabularyMastery,
   startLessonProgress,
   undoLatestDailyPlanActivity,
@@ -212,6 +217,43 @@ export function useLearningProgress() {
     [persist]
   );
 
+  const upsertLessonPracticeDraft = React.useCallback(
+    (draft: Omit<LessonPracticeDraft, "updatedAt">) => {
+      const current = getClientSnapshot().state;
+      const next = saveLessonPracticeDraft(current, draft);
+      persist(next);
+    },
+    [persist]
+  );
+
+  const resetLessonPracticeDraft = React.useCallback(
+    (lessonId: string) => {
+      const current = getClientSnapshot().state;
+      const next = clearLessonPracticeDraft(current, lessonId);
+      if (next !== current) {
+        persist(next);
+      }
+    },
+    [persist]
+  );
+
+  const setMissionReturn = React.useCallback(
+    (context: Omit<LessonReturnContext, "createdAt">) => {
+      const current = getClientSnapshot().state;
+      const next = setActiveMissionReturn(current, context);
+      persist(next);
+    },
+    [persist]
+  );
+
+  const clearMissionReturn = React.useCallback(() => {
+    const current = getClientSnapshot().state;
+    const next = setActiveMissionReturn(current, null);
+    if (next !== current) {
+      persist(next);
+    }
+  }, [persist]);
+
   const completeLesson = React.useCallback(
     (lesson: Pick<LessonItem, "id" | "title" | "skill" | "estimatedMinutes">) => {
       const current = getClientSnapshot().state;
@@ -384,6 +426,10 @@ export function useLearningProgress() {
     undoDailyPlanStep,
     startLesson,
     completeLesson,
+    upsertLessonPracticeDraft,
+    resetLessonPracticeDraft,
+    setMissionReturn,
+    clearMissionReturn,
     setVocabularyStatus,
     logVocabularyPractice,
     recordQuizResult,

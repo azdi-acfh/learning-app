@@ -6,6 +6,11 @@ import type {
   LearnerProfile,
   LearningProgressState,
   LessonItem,
+  LessonPracticeDraft,
+  LessonPracticeStage,
+  LessonQuickCheck,
+  LessonQuickCheckType,
+  LessonReturnContext,
   LessonStatus,
   QuizAttempt,
   SkillId,
@@ -21,6 +26,7 @@ export const MIN_DAILY_MINUTES = 5;
 export const MAX_DAILY_MINUTES = 180;
 export const MAX_STORED_ACTIVITIES = 100;
 export const MAX_SEEN_PLACEMENT_IDS = 126;
+export const MAX_LESSON_PRACTICE_DRAFTS = 25;
 
 const VALID_CEFR_LEVELS: ReadonlySet<CefrLevel> = new Set<CefrLevel>([
   "Pre-A1",
@@ -374,6 +380,196 @@ function normalizeSeenPlacementIds(rawIds: unknown): string[] | undefined {
   return deduped.slice(-MAX_SEEN_PLACEMENT_IDS);
 }
 
+const VALID_LESSON_CHECK_TYPES: ReadonlySet<LessonQuickCheckType> = new Set([
+  "multiple_choice",
+  "fill_blank",
+  "error_correction",
+]);
+
+const VALID_LESSON_PRACTICE_STAGES: ReadonlySet<LessonPracticeStage> = new Set([
+  "concept",
+  "production",
+  "error_spotting",
+]);
+
+function normalizeLessonQuickChecks(
+  rawList: unknown
+): LessonQuickCheck[] | undefined {
+  if (!Array.isArray(rawList) || rawList.length === 0) return undefined;
+
+  const items: LessonQuickCheck[] = [];
+  for (const item of rawList) {
+    if (!isPlainRecord(item)) continue;
+    if (
+      typeof item.id !== "string" ||
+      !item.id.trim() ||
+      typeof item.question !== "string" ||
+      !item.question.trim() ||
+      typeof item.explanation !== "string" ||
+      !item.explanation.trim()
+    ) {
+      continue;
+    }
+
+    const type: LessonQuickCheckType =
+      typeof item.type === "string" &&
+      VALID_LESSON_CHECK_TYPES.has(item.type as LessonQuickCheckType)
+        ? (item.type as LessonQuickCheckType)
+        : "multiple_choice";
+
+    const stage: LessonPracticeStage | undefined =
+      typeof item.stage === "string" &&
+      VALID_LESSON_PRACTICE_STAGES.has(item.stage as LessonPracticeStage)
+        ? (item.stage as LessonPracticeStage)
+        : undefined;
+
+    if (type === "fill_blank") {
+      if (!Array.isArray(item.acceptedAnswers)) continue;
+      const acceptedAnswers = item.acceptedAnswers
+        .filter((ans): ans is string => typeof ans === "string")
+        .map((ans) => ans.trim())
+        .filter(Boolean)
+        .slice(0, 8);
+      if (acceptedAnswers.length === 0) continue;
+
+      items.push({
+        id: item.id.trim().slice(0, 80),
+        type,
+        ...(stage ? { stage } : {}),
+        question: item.question.trim().slice(0, 400),
+        acceptedAnswers,
+        ...(typeof item.hint === "string" && item.hint.trim()
+          ? { hint: item.hint.trim().slice(0, 220) }
+          : {}),
+        explanation: item.explanation.trim().slice(0, 600),
+        ...(item.isAi === true ? { isAi: true } : {}),
+      });
+    } else {
+      if (!Array.isArray(item.options)) continue;
+      const options = item.options
+        .filter((opt): opt is string => typeof opt === "string")
+        .map((opt) => opt.trim())
+        .filter(Boolean)
+        .slice(0, 6);
+      const correctIndex =
+        typeof item.correctIndex === "number" &&
+        Number.isInteger(item.correctIndex)
+          ? item.correctIndex
+          : -1;
+      if (options.length < 2 || correctIndex < 0 || correctIndex >= options.length) {
+        continue;
+      }
+
+      items.push({
+        id: item.id.trim().slice(0, 80),
+        type,
+        ...(stage ? { stage } : {}),
+        question: item.question.trim().slice(0, 400),
+        options,
+        correctIndex,
+        explanation: item.explanation.trim().slice(0, 600),
+        ...(item.isAi === true ? { isAi: true } : {}),
+      });
+    }
+
+    if (items.length >= 16) break;
+  }
+
+  return items.length > 0 ? items : undefined;
+}
+
+function normalizeLessonPracticeDrafts(
+  rawDrafts: unknown
+): Record<string, LessonPracticeDraft> | undefined {
+  if (!isPlainRecord(rawDrafts)) return undefined;
+
+  const entries: [string, LessonPracticeDraft][] = [];
+  for (const [key, value] of Object.entries(rawDrafts)) {
+    if (!isPlainRecord(value)) continue;
+    const lessonId =
+      typeof value.lessonId === "string" && value.lessonId.trim()
+        ? value.lessonId.trim()
+        : key.trim();
+    if (!lessonId || typeof value.updatedAt !== "string") continue;
+
+    const source: LessonPracticeDraft["source"] =
+      value.source === "ai_gemini" ? "ai_gemini" : "curated";
+
+    const answers: Record<string, number | string> = {};
+    if (isPlainRecord(value.answers)) {
+      for (const [qId, ans] of Object.entries(value.answers)) {
+        if (typeof ans === "number" && Number.isInteger(ans) && ans >= 0) {
+          answers[qId] = ans;
+        } else if (typeof ans === "string" && ans.trim().length > 0) {
+          answers[qId] = ans.slice(0, 200);
+        }
+      }
+    }
+
+    const draftInputs: Record<string, string> = {};
+    if (isPlainRecord(value.draftInputs)) {
+      for (const [qId, val] of Object.entries(value.draftInputs)) {
+        if (typeof val === "string" && val.length > 0) {
+          draftInputs[qId] = val.slice(0, 200);
+        }
+      }
+    }
+
+    const questions = normalizeLessonQuickChecks(value.questions);
+
+    entries.push([
+      lessonId,
+      {
+        lessonId,
+        source,
+        ...(questions ? { questions } : {}),
+        answers,
+        draftInputs,
+        updatedAt: value.updatedAt,
+      },
+    ]);
+  }
+
+  if (entries.length === 0) return undefined;
+
+  entries.sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt));
+  const bounded = entries.slice(0, MAX_LESSON_PRACTICE_DRAFTS);
+  const result: Record<string, LessonPracticeDraft> = {};
+  for (const [id, draft] of bounded) {
+    result[id] = draft;
+  }
+  return result;
+}
+
+function normalizeActiveMissionReturn(
+  raw: unknown
+): LessonReturnContext | undefined {
+  if (!isPlainRecord(raw)) return undefined;
+  if (
+    typeof raw.lessonId !== "string" ||
+    !raw.lessonId.trim() ||
+    typeof raw.lessonOrder !== "number" ||
+    !Number.isFinite(raw.lessonOrder) ||
+    raw.lessonOrder < 1 ||
+    typeof raw.lessonTitle !== "string" ||
+    !raw.lessonTitle.trim() ||
+    typeof raw.createdAt !== "string" ||
+    !raw.createdAt.trim()
+  ) {
+    return undefined;
+  }
+
+  return {
+    lessonId: raw.lessonId.trim().slice(0, 120),
+    lessonOrder: Math.round(raw.lessonOrder),
+    lessonTitle: raw.lessonTitle.trim().slice(0, 180),
+    ...(typeof raw.missionLabel === "string" && raw.missionLabel.trim()
+      ? { missionLabel: raw.missionLabel.trim().slice(0, 120) }
+      : {}),
+    createdAt: raw.createdAt,
+  };
+}
+
 function normalizeArchivedSkillTotals(
   rawTotals: unknown
 ): Partial<Record<SkillId, ArchivedSkillTotals>> | undefined {
@@ -455,6 +651,12 @@ export function validateAndNormalizeState(raw: unknown): {
   const seenPlacementQuestionIds = normalizeSeenPlacementIds(
     raw.seenPlacementQuestionIds
   );
+  const lessonPracticeDrafts = normalizeLessonPracticeDrafts(
+    raw.lessonPracticeDrafts
+  );
+  const activeMissionReturn = normalizeActiveMissionReturn(
+    raw.activeMissionReturn
+  );
 
   return {
     valid: true,
@@ -472,6 +674,8 @@ export function validateAndNormalizeState(raw: unknown): {
       activities: normalizeActivities(raw.activities),
       ...(archivedSkillTotals ? { archivedSkillTotals } : {}),
       ...(seenPlacementQuestionIds ? { seenPlacementQuestionIds } : {}),
+      ...(lessonPracticeDrafts ? { lessonPracticeDrafts } : {}),
+      ...(activeMissionReturn ? { activeMissionReturn } : {}),
     },
   };
 }
@@ -1538,6 +1742,106 @@ export function deleteCustomVocabulary(
       (entry) => entry.id !== wordId
     ),
     vocabularyStatus: nextStatus,
+    profile: {
+      ...state.profile,
+      updatedAt: nowIso,
+    },
+  };
+}
+
+export function saveLessonPracticeDraft(
+  state: LearningProgressState,
+  draft: Omit<LessonPracticeDraft, "updatedAt">,
+  nowIso: string = new Date().toISOString()
+): LearningProgressState {
+  const lessonId = draft.lessonId.trim();
+  if (!lessonId) return state;
+
+  const nextDrafts: Record<string, LessonPracticeDraft> = {
+    ...(state.lessonPracticeDrafts ?? {}),
+    [lessonId]: {
+      ...draft,
+      lessonId,
+      updatedAt: nowIso,
+    },
+  };
+
+  const sortedEntries = Object.entries(nextDrafts).sort((a, b) =>
+    b[1].updatedAt.localeCompare(a[1].updatedAt)
+  );
+  const boundedDrafts: Record<string, LessonPracticeDraft> = {};
+  for (const [id, entry] of sortedEntries.slice(0, MAX_LESSON_PRACTICE_DRAFTS)) {
+    boundedDrafts[id] = entry;
+  }
+
+  return {
+    ...state,
+    lessonPracticeDrafts: boundedDrafts,
+    profile: {
+      ...state.profile,
+      updatedAt: nowIso,
+    },
+  };
+}
+
+export function clearLessonPracticeDraft(
+  state: LearningProgressState,
+  lessonId: string,
+  nowIso: string = new Date().toISOString()
+): LearningProgressState {
+  if (!state.lessonPracticeDrafts || !(lessonId in state.lessonPracticeDrafts)) {
+    return state;
+  }
+
+  const nextDrafts = { ...state.lessonPracticeDrafts };
+  delete nextDrafts[lessonId];
+  const hasRemaining = Object.keys(nextDrafts).length > 0;
+
+  const nextState: LearningProgressState = {
+    ...state,
+    profile: {
+      ...state.profile,
+      updatedAt: nowIso,
+    },
+  };
+  if (hasRemaining) {
+    nextState.lessonPracticeDrafts = nextDrafts;
+  } else {
+    delete nextState.lessonPracticeDrafts;
+  }
+
+  return nextState;
+}
+
+export function setActiveMissionReturn(
+  state: LearningProgressState,
+  context: Omit<LessonReturnContext, "createdAt"> | null,
+  nowIso: string = new Date().toISOString()
+): LearningProgressState {
+  if (context === null) {
+    if (!state.activeMissionReturn) return state;
+    const nextState: LearningProgressState = {
+      ...state,
+      profile: {
+        ...state.profile,
+        updatedAt: nowIso,
+      },
+    };
+    delete nextState.activeMissionReturn;
+    return nextState;
+  }
+
+  return {
+    ...state,
+    activeMissionReturn: {
+      lessonId: context.lessonId.trim(),
+      lessonOrder: Math.max(1, Math.round(context.lessonOrder)),
+      lessonTitle: context.lessonTitle.trim().slice(0, 180),
+      ...(context.missionLabel?.trim()
+        ? { missionLabel: context.missionLabel.trim().slice(0, 120) }
+        : {}),
+      createdAt: nowIso,
+    },
     profile: {
       ...state.profile,
       updatedAt: nowIso,

@@ -7,6 +7,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { Header } from "@/components/layout/Header";
+import { ReturnToLessonBanner } from "@/components/layout/ReturnToLessonBanner";
 import { PAGE_TRANSITION } from "@/lib/ui/motionPresets";
 
 export interface AppShellProps {
@@ -39,6 +40,7 @@ export function AppShell({ children }: AppShellProps) {
             id="main-content"
             className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 lg:px-8 lg:py-8"
           >
+            <ReturnToLessonBanner />
             <motion.div
               key={pathname}
               initial={{ opacity: 0, y: 12 }}

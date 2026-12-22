@@ -82,6 +82,25 @@ export interface LearningProgressState {
   activities: ActivityEntry[];
   archivedSkillTotals?: Partial<Record<SkillId, ArchivedSkillTotals>>;
   seenPlacementQuestionIds?: string[];
+  lessonPracticeDrafts?: Record<string, LessonPracticeDraft>;
+  activeMissionReturn?: LessonReturnContext;
+}
+
+export interface LessonReturnContext {
+  lessonId: string;
+  lessonOrder: number;
+  lessonTitle: string;
+  missionLabel?: string;
+  createdAt: string;
+}
+
+export interface LessonPracticeDraft {
+  lessonId: string;
+  source: "curated" | "ai_gemini";
+  questions?: LessonQuickCheck[];
+  answers: Record<string, number | string>;
+  draftInputs: Record<string, string>;
+  updatedAt: string;
 }
 
 export interface PlacementQuestion {
@@ -190,6 +209,7 @@ export interface LessonQuickCheck {
   acceptedAnswers?: string[];
   hint?: string;
   explanation: string;
+  isAi?: boolean;
 }
 
 export interface LessonItem {

@@ -11,12 +11,16 @@ import {
   CheckSquare,
   Clock,
   HelpCircle,
+  Info,
+  Loader2,
   Lock,
   PlayCircle,
   RotateCcw,
+  Shuffle,
   Sparkles,
   Target,
   Volume2,
+  Wand2,
 } from "lucide-react";
 import { getSkillMetadata } from "@/data/curriculum";
 import { STARTER_LESSONS, getLessonById } from "@/data/lessons/starterLessons";
@@ -27,10 +31,19 @@ import {
   getPracticeStageLabel,
   getProgramForLevel,
   isLessonCheckAnswered,
+  shuffleLessonQuickChecks,
 } from "@/lib/learning/lessonPracticeUtils";
 import { getLessonStatus } from "@/lib/storage/learningStorage";
-import type { LessonItem } from "@/types/learning";
-import { speakEnglishPhrase, isBrowserSpeechSupported } from "@/components/vocabulary/speechHelper";
+import type {
+  LessonItem,
+  LessonPracticeDraft,
+  LessonQuickCheck,
+  LessonReturnContext,
+} from "@/types/learning";
+import {
+  speakEnglishPhrase,
+  isBrowserSpeechSupported,
+} from "@/components/vocabulary/speechHelper";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -49,17 +62,16 @@ export interface LessonDetailClientProps {
 }
 
 export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
-  const { state, isHydrated, startLesson, completeLesson } =
-    useLearningProgress();
-  const [answers, setAnswers] = React.useState<Record<string, number | string>>(
-    {}
-  );
-  const [draftInputs, setDraftInputs] = React.useState<Record<string, string>>(
-    {}
-  );
-  const [revealedHints, setRevealedHints] = React.useState<
-    Record<string, boolean>
-  >({});
+  const {
+    state,
+    isHydrated,
+    startLesson,
+    completeLesson,
+    upsertLessonPracticeDraft,
+    resetLessonPracticeDraft,
+    setMissionReturn,
+    clearMissionReturn,
+  } = useLearningProgress();
 
   if (!isHydrated) {
     return (
@@ -70,13 +82,7 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
     );
   }
 
-  const speechSupported = isBrowserSpeechSupported();
   const status = getLessonStatus(lesson, state, STARTER_LESSONS);
-  const skillMeta = getSkillMetadata(lesson.skill);
-  const program = getProgramForLevel(lesson.level);
-  const nextLesson = STARTER_LESSONS.find(
-    (item) => item.order === lesson.order + 1
-  );
 
   if (status === "locked") {
     const firstUnmetPrereqId = lesson.prerequisiteIds.find(
@@ -136,17 +142,129 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
     );
   }
 
-  const score = calculateLessonPracticeScore(lesson.quickChecks, answers);
+  return (
+    <LessonDetailContent
+      key={lesson.id}
+      lesson={lesson}
+      status={status}
+      initialDraft={state.lessonPracticeDrafts?.[lesson.id]}
+      activeMissionReturn={state.activeMissionReturn}
+      onStartLesson={startLesson}
+      onCompleteLesson={completeLesson}
+      onSaveDraft={upsertLessonPracticeDraft}
+      onClearDraft={resetLessonPracticeDraft}
+      onSetMissionReturn={setMissionReturn}
+      onClearMissionReturn={clearMissionReturn}
+    />
+  );
+}
+
+interface LessonDetailContentProps {
+  lesson: LessonItem;
+  status: "available" | "in_progress" | "completed";
+  initialDraft?: LessonPracticeDraft;
+  activeMissionReturn?: LessonReturnContext;
+  onStartLesson: (lessonId: string) => void;
+  onCompleteLesson: (
+    lesson: Pick<LessonItem, "id" | "title" | "skill" | "estimatedMinutes">
+  ) => void;
+  onSaveDraft: (draft: Omit<LessonPracticeDraft, "updatedAt">) => void;
+  onClearDraft: (lessonId: string) => void;
+  onSetMissionReturn: (context: Omit<LessonReturnContext, "createdAt">) => void;
+  onClearMissionReturn: () => void;
+}
+
+function LessonDetailContent({
+  lesson,
+  status,
+  initialDraft,
+  activeMissionReturn,
+  onStartLesson,
+  onCompleteLesson,
+  onSaveDraft,
+  onClearDraft,
+  onSetMissionReturn,
+  onClearMissionReturn,
+}: LessonDetailContentProps) {
+  const [practiceSource, setPracticeSource] = React.useState<
+    "curated" | "ai_gemini"
+  >(() =>
+    initialDraft?.questions && initialDraft.questions.length > 0
+      ? initialDraft.source
+      : "curated"
+  );
+  const [questions, setQuestions] = React.useState<LessonQuickCheck[]>(() =>
+    initialDraft?.questions && initialDraft.questions.length > 0
+      ? initialDraft.questions
+      : lesson.quickChecks
+  );
+  const [answers, setAnswers] = React.useState<Record<string, number | string>>(
+    () => initialDraft?.answers ?? {}
+  );
+  const [draftInputs, setDraftInputs] = React.useState<Record<string, string>>(
+    () => initialDraft?.draftInputs ?? {}
+  );
+  const [revealedHints, setRevealedHints] = React.useState<
+    Record<string, boolean>
+  >({});
+  const [confirmAction, setConfirmAction] = React.useState<
+    "shuffle" | "ai" | null
+  >(null);
+  const [isGeneratingAi, setIsGeneratingAi] = React.useState(false);
+  const [practiceNotice, setPracticeNotice] = React.useState<string | null>(
+    () =>
+      initialDraft &&
+      (Object.keys(initialDraft.answers).length > 0 ||
+        Object.keys(initialDraft.draftInputs).length > 0)
+        ? "Progres Latihan Bertingkat Anda dipulihkan otomatis dari sesi sebelumnya."
+        : null
+  );
+
+  // Clear the active return banner automatically once the user is back inside this unit
+  React.useEffect(() => {
+    if (activeMissionReturn?.lessonId === lesson.id) {
+      onClearMissionReturn();
+    }
+  }, [activeMissionReturn?.lessonId, lesson.id, onClearMissionReturn]);
+
+  const speechSupported = isBrowserSpeechSupported();
+  const skillMeta = getSkillMetadata(lesson.skill);
+  const program = getProgramForLevel(lesson.level);
+  const nextLesson = STARTER_LESSONS.find(
+    (item) => item.order === lesson.order + 1
+  );
+
+  const score = calculateLessonPracticeScore(questions, answers);
+
+  const persistDraftState = (
+    nextQuestions: LessonQuickCheck[],
+    nextSource: "curated" | "ai_gemini",
+    nextAnswers: Record<string, number | string>,
+    nextDraftInputs: Record<string, string>
+  ) => {
+    const isDefaultCurated =
+      nextSource === "curated" && nextQuestions === lesson.quickChecks;
+    onSaveDraft({
+      lessonId: lesson.id,
+      source: nextSource,
+      ...(isDefaultCurated ? {} : { questions: nextQuestions }),
+      answers: nextAnswers,
+      draftInputs: nextDraftInputs,
+    });
+  };
 
   const markInProgressIfAvailable = () => {
     if (status === "available") {
-      startLesson(lesson.id);
+      onStartLesson(lesson.id);
     }
   };
 
   const handleSelectOption = (questionId: string, optionIndex: number) => {
     markInProgressIfAvailable();
-    setAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
+    setConfirmAction(null);
+    const nextAnswers = { ...answers, [questionId]: optionIndex };
+    setAnswers(nextAnswers);
+    persistDraftState(questions, practiceSource, nextAnswers, draftInputs);
   };
 
   const handleSubmitFillBlank = (
@@ -157,13 +275,166 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
     const raw = (draftInputs[questionId] ?? "").trim();
     if (!raw) return;
     markInProgressIfAvailable();
-    setAnswers((prev) => ({ ...prev, [questionId]: raw }));
+    setConfirmAction(null);
+    const nextAnswers = { ...answers, [questionId]: raw };
+    const nextDraftInputs = { ...draftInputs, [questionId]: raw };
+    setAnswers(nextAnswers);
+    setDraftInputs(nextDraftInputs);
+    persistDraftState(questions, practiceSource, nextAnswers, nextDraftInputs);
   };
 
-  const handleResetPractice = () => {
+  const handleBlurFillBlank = (questionId: string) => {
+    const raw = draftInputs[questionId] ?? "";
+    const previousStored = initialDraft?.draftInputs[questionId] ?? "";
+    if (raw === previousStored && !answers[questionId]) return;
+    if (raw.trim().length === 0 && !(questionId in draftInputs)) return;
+    persistDraftState(questions, practiceSource, answers, draftInputs);
+  };
+
+  const handleShuffleCurated = (skipConfirm = false) => {
+    if (
+      status !== "completed" &&
+      score.answeredCount > 0 &&
+      !skipConfirm &&
+      confirmAction !== "shuffle"
+    ) {
+      setConfirmAction("shuffle");
+      return;
+    }
+
+    const shuffled = shuffleLessonQuickChecks(lesson.quickChecks);
+    setQuestions(shuffled);
+    setPracticeSource("curated");
     setAnswers({});
     setDraftInputs({});
     setRevealedHints({});
+    setConfirmAction(null);
+    persistDraftState(shuffled, "curated", {}, {});
+    setPracticeNotice(
+      "Urutan soal tiap tahap dan pilihan ganda berhasil diacak ulang dari bank kurasi."
+    );
+  };
+
+  const handleResetPractice = () => {
+    const shuffled = shuffleLessonQuickChecks(
+      practiceSource === "ai_gemini" ? questions : lesson.quickChecks
+    );
+    setQuestions(shuffled);
+    setAnswers({});
+    setDraftInputs({});
+    setRevealedHints({});
+    setConfirmAction(null);
+    onClearDraft(lesson.id);
+    if (practiceSource === "ai_gemini") {
+      persistDraftState(shuffled, "ai_gemini", {}, {});
+    } else {
+      persistDraftState(shuffled, "curated", {}, {});
+    }
+    setPracticeNotice(
+      "Latihan direset dengan urutan soal & opsi yang diacak agar tidak menghafal posisi jawaban."
+    );
+  };
+
+  const handleGenerateAiPractice = async (skipConfirm = false) => {
+    if (
+      status !== "completed" &&
+      score.answeredCount > 0 &&
+      !skipConfirm &&
+      confirmAction !== "ai"
+    ) {
+      setConfirmAction("ai");
+      return;
+    }
+
+    setConfirmAction(null);
+    setIsGeneratingAi(true);
+    setPracticeNotice(null);
+
+    const excludeQuestions = questions.map((item) => item.question).slice(0, 16);
+
+    try {
+      const response = await fetch("/api/lesson-practice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lessonId: lesson.id,
+          excludeQuestions,
+        }),
+      });
+
+      const payload = (await response.json()) as {
+        questions?: LessonQuickCheck[];
+        source?: "ai_gemini" | "curated_fallback";
+        aiCount?: number;
+        patchedCount?: number;
+        error?: string;
+      };
+
+      if (Array.isArray(payload.questions) && payload.questions.length > 0) {
+        const nextSource =
+          payload.source === "ai_gemini" ? "ai_gemini" : "curated";
+        const aiCount =
+          payload.aiCount ?? payload.questions.filter((q) => q.isAi).length;
+        const patchedCount =
+          payload.patchedCount ?? payload.questions.length - aiCount;
+
+        setQuestions(payload.questions);
+        setPracticeSource(nextSource);
+        setAnswers({});
+        setDraftInputs({});
+        setRevealedHints({});
+        persistDraftState(payload.questions, nextSource, {}, {});
+
+        if (nextSource === "ai_gemini") {
+          setPracticeNotice(
+            patchedCount > 0
+              ? `Paket soal baru siap (${aiCount} soal AI Gemini + ${patchedCount} soal kurasi unit).`
+              : `Paket ${payload.questions.length} soal baru bertingkat berhasil dibuat oleh AI Gemini!`
+          );
+        } else {
+          setPracticeNotice(
+            payload.error ??
+              "AI belum tersedia saat ini — soal kurasi disajikan ulang dengan urutan & opsi teracak."
+          );
+        }
+        return;
+      }
+
+      const fallbackQuestions = shuffleLessonQuickChecks(lesson.quickChecks);
+      setQuestions(fallbackQuestions);
+      setPracticeSource("curated");
+      setAnswers({});
+      setDraftInputs({});
+      setRevealedHints({});
+      persistDraftState(fallbackQuestions, "curated", {}, {});
+      setPracticeNotice(
+        payload.error ??
+          "Gagal membuat soal AI — beralih ke soal kurasi dengan urutan & opsi teracak."
+      );
+    } catch {
+      const fallbackQuestions = shuffleLessonQuickChecks(lesson.quickChecks);
+      setQuestions(fallbackQuestions);
+      setPracticeSource("curated");
+      setAnswers({});
+      setDraftInputs({});
+      setRevealedHints({});
+      persistDraftState(fallbackQuestions, "curated", {}, {});
+      setPracticeNotice(
+        "Koneksi ke generator AI terganggu — beralih ke soal kurasi dengan urutan & opsi teracak."
+      );
+    } finally {
+      setIsGeneratingAi(false);
+    }
+  };
+
+  const handleOpenMissionLink = (missionLabel: string) => {
+    persistDraftState(questions, practiceSource, answers, draftInputs);
+    onSetMissionReturn({
+      lessonId: lesson.id,
+      lessonOrder: lesson.order,
+      lessonTitle: lesson.title,
+      missionLabel,
+    });
   };
 
   return (
@@ -213,7 +484,7 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
             <span className="font-semibold text-white">Alur Unit:</span>
             <span>1. Bedah Materi ({lesson.sections.length} bagian)</span>
             <span aria-hidden="true">→</span>
-            <span>2. Latihan ({lesson.quickChecks.length} soal)</span>
+            <span>2. Latihan ({questions.length} soal)</span>
             <span aria-hidden="true">→</span>
             <span>3. Misi Praktik</span>
           </div>
@@ -223,7 +494,7 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
               <Button
                 type="button"
                 variant="accent"
-                onClick={() => startLesson(lesson.id)}
+                onClick={() => onStartLesson(lesson.id)}
               >
                 <PlayCircle className="h-4 w-4" aria-hidden="true" />
                 Tandai Sedang Dipelajari
@@ -402,7 +673,9 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
           <CardHeader className="pb-2">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-accent-600" aria-hidden="true" />
-              <CardTitle className="text-base">Intisari Unit {lesson.order}</CardTitle>
+              <CardTitle className="text-base">
+                Intisari Unit {lesson.order}
+              </CardTitle>
             </div>
           </CardHeader>
           <CardContent className="pt-1">
@@ -421,40 +694,124 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
         </Card>
       )}
 
-      <Card variant="elevated">
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      <Card id="latihan-unit" variant="elevated" className="scroll-mt-24">
+        <CardHeader className="space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
-              <CardTitle className="text-lg">
-                Latihan Bertingkat ({lesson.quickChecks.length} Soal)
-              </CardTitle>
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-lg">
+                  Latihan Bertingkat ({questions.length} Soal)
+                </CardTitle>
+                <Badge
+                  variant={practiceSource === "ai_gemini" ? "accent" : "neutral"}
+                >
+                  {practiceSource === "ai_gemini" ? (
+                    <>
+                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      Paket Soal AI
+                    </>
+                  ) : (
+                    "Soal Kurasi"
+                  )}
+                </Badge>
+              </div>
               <CardDescription>
                 {score.passThresholdPct > 0
-                  ? `Uji pemahaman konsep, produksi kalimat, dan ketelitian Anda. Minimal skor ${score.passThresholdPct}% untuk menuntaskan unit ini.`
-                  : "Pilih jawaban yang paling tepat untuk mendapatkan umpan balik langsung sebelum menyelesaikan unit ini."}
+                  ? `Uji pemahaman konsep, produksi kalimat, dan ketelitian Anda. Minimal skor ${score.passThresholdPct}% untuk menuntaskan unit ini. Jawaban tersimpan otomatis.`
+                  : "Pilih jawaban yang paling tepat untuk mendapatkan umpan balik langsung sebelum menyelesaikan unit ini. Jawaban tersimpan otomatis."}
               </CardDescription>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge variant="neutral">
                 {score.answeredCount}/{score.totalCount} dijawab
               </Badge>
               {score.allAnswered && (
                 <Badge variant={score.passed ? "success" : "warning"}>
-                  Skor: {score.correctCount}/{score.totalCount} ({score.percentage}%)
+                  Skor: {score.correctCount}/{score.totalCount} (
+                  {score.percentage}%)
                 </Badge>
               )}
             </div>
           </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isGeneratingAi}
+              onClick={() => handleShuffleCurated(false)}
+            >
+              <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+              {confirmAction === "shuffle" ? "Yakin Acak Soal?" : "Acak Soal"}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={isGeneratingAi}
+              onClick={() => void handleGenerateAiPractice(false)}
+            >
+              {isGeneratingAi ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {isGeneratingAi
+                ? "Membuat Soal AI..."
+                : confirmAction === "ai"
+                ? "Yakin Ganti Soal AI?"
+                : "Buat Soal Baru (AI)"}
+            </Button>
+          </div>
+
+          {confirmAction && (
+            <div
+              role="alert"
+              className="lp-motion-enter flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-bg px-3.5 py-2.5 text-xs text-navy-900"
+            >
+              <span>
+                Anda sudah menjawab {score.answeredCount} soal. Klik tombol yang
+                sama sekali lagi untuk mengganti paket soal (jawaban saat ini
+                akan direset), atau batalkan.
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setConfirmAction(null)}
+              >
+                Batal
+              </Button>
+            </div>
+          )}
+
+          {practiceNotice && (
+            <div
+              role="status"
+              className="lp-motion-enter flex items-start gap-2 rounded-xl border border-accent-500/25 bg-accent-50/70 px-3.5 py-2.5 text-xs text-navy-900"
+            >
+              <Info
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-600"
+                aria-hidden="true"
+              />
+              <span>{practiceNotice}</span>
+            </div>
+          )}
         </CardHeader>
 
         <CardContent className="space-y-5">
-          {lesson.quickChecks.map((qc, idx) => {
+          {questions.map((qc, idx) => {
             const checkType = qc.type ?? "multiple_choice";
             const stageLabel = getPracticeStageLabel(qc.stage, checkType);
             const submittedAnswer = answers[qc.id];
             const hasAnswered = isLessonCheckAnswered(qc, submittedAnswer);
-            const isCorrect = hasAnswered && evaluateLessonCheck(qc, submittedAnswer);
+            const isCorrect =
+              hasAnswered && evaluateLessonCheck(qc, submittedAnswer);
 
             return (
               <div
@@ -462,17 +819,20 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
                 className="rounded-xl border border-border bg-surface-subtle/40 p-4 space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Badge
-                    variant={
-                      checkType === "fill_blank"
-                        ? "accent"
-                        : checkType === "error_correction"
-                        ? "navy"
-                        : "neutral"
-                    }
-                  >
-                    {stageLabel}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge
+                      variant={
+                        checkType === "fill_blank"
+                          ? "accent"
+                          : checkType === "error_correction"
+                          ? "navy"
+                          : "neutral"
+                      }
+                    >
+                      {stageLabel}
+                    </Badge>
+                    {qc.isAi && <Badge variant="accent">AI</Badge>}
+                  </div>
                 </div>
 
                 <p className="text-sm font-semibold text-navy-900">
@@ -494,6 +854,7 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
                               [qc.id]: e.target.value,
                             }))
                           }
+                          onBlur={() => handleBlurFillBlank(qc.id)}
                           placeholder="Ketik jawaban singkat di sini..."
                           aria-label={`Jawaban soal nomor ${idx + 1}`}
                         />
@@ -520,8 +881,13 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
                           }
                           className="inline-flex items-center gap-1 text-xs font-medium text-accent-700 hover:text-accent-600 cursor-pointer"
                         >
-                          <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          {revealedHints[qc.id] ? "Sembunyikan Petunjuk" : "Lihat Petunjuk"}
+                          <HelpCircle
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                          {revealedHints[qc.id]
+                            ? "Sembunyikan Petunjuk"
+                            : "Lihat Petunjuk"}
                         </button>
                         {revealedHints[qc.id] && (
                           <p className="mt-1 text-xs text-ink-secondary">
@@ -542,7 +908,8 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
                   >
                     {(qc.options ?? []).map((opt, optIdx) => {
                       const isSelected = submittedAnswer === optIdx;
-                      const showCorrect = hasAnswered && optIdx === qc.correctIndex;
+                      const showCorrect =
+                        hasAnswered && optIdx === qc.correctIndex;
                       const showWrong =
                         hasAnswered && isSelected && optIdx !== qc.correctIndex;
 
@@ -592,7 +959,9 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
                     )}
                     <div className="space-y-0.5">
                       <p>
-                        <strong>{isCorrect ? "Tepat!" : "Perlu diperhatikan:"}</strong>{" "}
+                        <strong>
+                          {isCorrect ? "Tepat!" : "Perlu diperhatikan:"}
+                        </strong>{" "}
                         {qc.explanation}
                       </p>
                       {!isCorrect &&
@@ -600,7 +969,8 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
                         qc.acceptedAnswers &&
                         qc.acceptedAnswers.length > 0 && (
                           <p className="font-semibold text-navy-900">
-                            Jawaban yang diterima: {qc.acceptedAnswers.join(" / ")}
+                            Jawaban yang diterima:{" "}
+                            {qc.acceptedAnswers.join(" / ")}
                           </p>
                         )}
                     </div>
@@ -630,6 +1000,23 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
                     Ulangi Latihan
                   </Button>
                 )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isGeneratingAi}
+                  onClick={() => void handleGenerateAiPractice(true)}
+                >
+                  {isGeneratingAi ? (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Soal Baru (AI)
+                </Button>
                 {nextLesson ? (
                   <Link
                     href={`/learning-path/${nextLesson.id}`}
@@ -669,11 +1056,30 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
                     Ulangi Latihan
                   </Button>
                 )}
+                {score.allAnswered && !score.passed && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isGeneratingAi}
+                    onClick={() => void handleGenerateAiPractice(true)}
+                  >
+                    {isGeneratingAi ? (
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    Soal Baru (AI)
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="accent"
                   disabled={!score.passed}
-                  onClick={() => completeLesson(lesson)}
+                  onClick={() => onCompleteLesson(lesson)}
                 >
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                   Tandai Unit Selesai
@@ -694,7 +1100,8 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
               </CardTitle>
             </div>
             <CardDescription>
-              Terapkan materi unit ini langsung ke modul latihan aktif agar ilmu tidak sekadar hafalan.
+              Terapkan materi unit ini langsung ke modul latihan aktif agar ilmu
+              tidak sekadar hafalan.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -715,6 +1122,7 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
                 <Link
                   key={mod.href}
                   href={mod.href}
+                  onClick={() => handleOpenMissionLink(mod.label)}
                   className="group rounded-xl border border-border bg-surface p-3.5 transition-all duration-150 hover:border-accent-300 hover:bg-accent-50/40"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -757,6 +1165,11 @@ export function LessonDetailClient({ lesson }: LessonDetailClientProps) {
                 href={`/vocabulary?category=${encodeURIComponent(
                   lesson.relatedVocabularyCategory
                 )}`}
+                onClick={() =>
+                  handleOpenMissionLink(
+                    `Review Kosakata ${lesson.relatedVocabularyCategory}`
+                  )
+                }
                 className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3.5 text-xs font-semibold text-navy-900 hover:bg-surface-muted"
               >
                 Buka Vocabulary

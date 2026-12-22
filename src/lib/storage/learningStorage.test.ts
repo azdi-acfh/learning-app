@@ -6,6 +6,7 @@ import {
   applyOnboardingProfile,
   buildScaledDailyPlan,
   clearLearningProgress,
+  clearLessonPracticeDraft,
   clearTodayActivities,
   completeLessonProgress,
   createDefaultProgressState,
@@ -30,7 +31,9 @@ import {
   removeActivityEntry,
   saveCustomVocabulary,
   saveLearningProgress,
+  saveLessonPracticeDraft,
   saveWritingDraft,
+  setActiveMissionReturn,
   setVocabularyMastery,
   startLessonProgress,
   undoLatestDailyPlanActivity,
@@ -684,5 +687,78 @@ describe("learningStorage", () => {
       getNextRecommendedLesson(sampleLessons, state)?.id,
       "pre-a1-alphabet-greetings"
     );
+  });
+
+  it("persists and clears lesson practice drafts and active mission return context", () => {
+    let state = createDefaultProgressState("2026-12-22T00:00:00.000Z");
+
+    state = saveLessonPracticeDraft(
+      state,
+      {
+        lessonId: "pre-a1-alphabet-greetings",
+        source: "ai_gemini",
+        questions: [
+          {
+            id: "ai-qc-1",
+            type: "multiple_choice",
+            stage: "concept",
+            question: "Which greeting fits at 8 PM?",
+            options: ["Good evening", "Good night", "Good morning"],
+            correctIndex: 0,
+            explanation: "Good evening is used when arriving in the evening.",
+            isAi: true,
+          },
+          {
+            id: "ai-qc-2",
+            type: "fill_blank",
+            stage: "production",
+            question: "How do you ___ your name?",
+            acceptedAnswers: ["spell"],
+            hint: "Means to say each letter.",
+            explanation: "Use spell to ask for letters.",
+            isAi: true,
+          },
+        ],
+        answers: { "ai-qc-1": 0 },
+        draftInputs: { "ai-qc-2": "spe" },
+      },
+      "2026-12-22T01:00:00.000Z"
+    );
+
+    state = setActiveMissionReturn(
+      state,
+      {
+        lessonId: "pre-a1-alphabet-greetings",
+        lessonOrder: 1,
+        lessonTitle: "Alphabet Sounds, Spelling & Greetings",
+        missionLabel: "Review Kosakata Sapaan",
+      },
+      "2026-12-22T01:01:00.000Z"
+    );
+
+    const normalized = validateAndNormalizeState(
+      JSON.parse(JSON.stringify(state))
+    );
+    assert.equal(normalized.valid, true);
+    const draft =
+      normalized.state.lessonPracticeDrafts?.["pre-a1-alphabet-greetings"];
+    assert.ok(draft);
+    assert.equal(draft.source, "ai_gemini");
+    assert.equal(draft.questions?.length, 2);
+    assert.equal(draft.answers["ai-qc-1"], 0);
+    assert.equal(draft.draftInputs["ai-qc-2"], "spe");
+    assert.equal(
+      normalized.state.activeMissionReturn?.lessonId,
+      "pre-a1-alphabet-greetings"
+    );
+    assert.equal(
+      normalized.state.activeMissionReturn?.missionLabel,
+      "Review Kosakata Sapaan"
+    );
+
+    state = clearLessonPracticeDraft(state, "pre-a1-alphabet-greetings");
+    state = setActiveMissionReturn(state, null);
+    assert.equal(state.lessonPracticeDrafts, undefined);
+    assert.equal(state.activeMissionReturn, undefined);
   });
 });
