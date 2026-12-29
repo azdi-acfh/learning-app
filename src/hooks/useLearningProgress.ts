@@ -389,6 +389,13 @@ export function useLearningProgress() {
     notifyListeners();
   }, []);
 
+  const replaceProgressState = React.useCallback(
+    (nextState: LearningProgressState) => {
+      persist(nextState);
+    },
+    [persist]
+  );
+
   const { state, recoveredFromInvalidData } = snapshot;
   const todayKey = isHydrated ? getTodayDateKey() : "1970-01-01";
   const todayMinutes = getTodayMinutes(state, todayKey);
@@ -442,5 +449,6 @@ export function useLearningProgress() {
     undoActivity,
     resetTodayProgress,
     resetProgress,
+    replaceProgressState,
   };
 }

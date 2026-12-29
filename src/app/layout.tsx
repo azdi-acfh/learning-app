@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { ClerkProvider } from "@clerk/nextjs";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { ClerkCloudSyncProvider } from "@/components/auth/ClerkCloudSyncProvider";
 import { AppShell } from "@/components/layout/AppShell";
+import { isClerkPublishableKeyConfigured } from "@/lib/auth/clerkConfig";
 import "./globals.css";
 
 const inter = Inter({
@@ -53,6 +56,8 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const clerkEnabled = isClerkPublishableKeyConfigured();
+
   return (
     <html
       lang="id"
@@ -64,7 +69,19 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="font-sans antialiased">
-        <AppShell>{children}</AppShell>
+        {clerkEnabled ? (
+          <ClerkProvider
+            signInUrl="/sign-in"
+            signUpUrl="/sign-up"
+            afterSignOutUrl="/dashboard"
+          >
+            <ClerkCloudSyncProvider>
+              <AppShell>{children}</AppShell>
+            </ClerkCloudSyncProvider>
+          </ClerkProvider>
+        ) : (
+          <AppShell>{children}</AppShell>
+        )}
       </body>
     </html>
   );

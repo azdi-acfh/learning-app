@@ -10,9 +10,11 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/lib/storage/learningStorage.test.ts src/lib/dictionary/dictionaryTextUtils.test.ts src/lib/dictionary/geminiDictionary.test.ts src/lib/grammar/grammarQuizUtils.test.ts src/lib/pronunciation/geminiPronunciation.test.ts src/lib/api/rateLimit.test.ts src/lib/ai/geminiClient.test.ts src/lib/audio/mediaRecorderUtils.test.ts src/config/navigation.test.ts src/lib/progress/skillChartUtils.test.ts src/lib/progress/momentumUtils.test.ts src/lib/progress/analyticsUtils.test.ts src/lib/learning/lessonPracticeUtils.test.ts src/lib/learning/placementTestUtils.test.ts src/lib/speaking/speakingFeedbackUtils.test.ts src/lib/speaking/speakingGenerateUtils.test.ts src/lib/writing/writingFeedbackUtils.test.ts src/lib/listening/listeningUtils.test.ts src/lib/reading/readingUtils.test.ts src/lib/toefl/toeflReadingUtils.test.ts src/lib/toefl/toeflListeningUtils.test.ts src/lib/toefl/toeflIbtUtils.test.ts"
+    "test": "node --test src/lib/storage/learningStorage.test.ts src/lib/storage/progressSyncUtils.test.ts src/lib/dictionary/dictionaryTextUtils.test.ts src/lib/dictionary/geminiDictionary.test.ts src/lib/grammar/grammarQuizUtils.test.ts src/lib/pronunciation/geminiPronunciation.test.ts src/lib/api/rateLimit.test.ts src/lib/ai/geminiClient.test.ts src/lib/audio/mediaRecorderUtils.test.ts src/config/navigation.test.ts src/lib/progress/skillChartUtils.test.ts src/lib/progress/momentumUtils.test.ts src/lib/progress/analyticsUtils.test.ts src/lib/learning/lessonPracticeUtils.test.ts src/lib/learning/placementTestUtils.test.ts src/lib/speaking/speakingFeedbackUtils.test.ts src/lib/speaking/speakingGenerateUtils.test.ts src/lib/writing/writingFeedbackUtils.test.ts src/lib/listening/listeningUtils.test.ts src/lib/reading/readingUtils.test.ts src/lib/toefl/toeflReadingUtils.test.ts src/lib/toefl/toeflListeningUtils.test.ts src/lib/toefl/toeflIbtUtils.test.ts"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.15.3",
+    "@neondatabase/serverless": "^1.2.2",
     "clsx": "^2.1.1",
     "lucide-react": "^1.85.0",
     "motion": "^15.0.2",

@@ -20,6 +20,7 @@ import type {
 } from "../../types/learning";
 
 export const LEARNING_STORAGE_KEY = "lingopath_learning_state_v1";
+export const SYNC_OWNER_STORAGE_KEY = "lingopath_sync_owner_v1";
 export const LEARNING_STORAGE_VERSION = 1;
 export const DEFAULT_DAILY_MINUTES = 30;
 export const MIN_DAILY_MINUTES = 5;
@@ -1747,6 +1748,29 @@ export function deleteCustomVocabulary(
       updatedAt: nowIso,
     },
   };
+}
+
+export function getStoredSyncOwner(): string | null {
+  if (!isBrowserStorageAvailable()) return null;
+  try {
+    const val = window.localStorage.getItem(SYNC_OWNER_STORAGE_KEY);
+    return val && val.trim().length > 0 ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredSyncOwner(userId: string | null): void {
+  if (!isBrowserStorageAvailable()) return;
+  try {
+    if (userId && userId.trim().length > 0) {
+      window.localStorage.setItem(SYNC_OWNER_STORAGE_KEY, userId.trim());
+    } else {
+      window.localStorage.removeItem(SYNC_OWNER_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage write errors (e.g. private browsing quota)
+  }
 }
 
 export function saveLessonPracticeDraft(

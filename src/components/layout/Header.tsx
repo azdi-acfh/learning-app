@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Moon, Sun } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { findNavItemByPath } from "@/config/navigation";
+import { HeaderAccountControl } from "@/components/auth/HeaderAccountControl";
 import { NavIcon } from "@/components/layout/NavIcon";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
 import { useTheme } from "@/hooks/useTheme";
@@ -70,6 +71,8 @@ export function Header() {
               aria-hidden="true"
             />
           )}
+
+          <HeaderAccountControl />
 
           <button
             type="button"

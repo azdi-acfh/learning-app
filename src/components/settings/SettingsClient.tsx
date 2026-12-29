@@ -1,13 +1,20 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
+  Cloud,
+  CloudOff,
   Download,
+  Loader2,
+  LogIn,
+  RefreshCw,
   RotateCcw,
   Save,
   Settings,
 } from "lucide-react";
+import { useCloudSync } from "@/components/auth/CloudSyncContext";
 import { CEFR_LEVELS, CEFR_LEVEL_LABELS } from "@/data/curriculum";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
 import type { LearnerProfile, StarterLevel } from "@/types/learning";
@@ -144,6 +151,16 @@ function SettingsProfileForm({
 export function SettingsClient() {
   const { state, isHydrated, updateProfile, resetProgress } =
     useLearningProgress();
+  const {
+    authEnabled,
+    isSignedIn,
+    userEmail,
+    syncStatus,
+    lastSyncedAt,
+    syncError,
+    syncNow,
+    clearCloudProgress,
+  } = useCloudSync();
 
   const [savedMessage, setSavedMessage] = React.useState<string | null>(null);
   const [confirmReset, setConfirmReset] = React.useState(false);
@@ -177,14 +194,147 @@ export function SettingsClient() {
     URL.revokeObjectURL(url);
   };
 
-  const handleReset = () => {
+  const handleReset = async () => {
+    if (isSignedIn) {
+      await clearCloudProgress();
+    }
     resetProgress();
     setConfirmReset(false);
-    setSavedMessage("Seluruh data progress lokal berhasil direset.");
+    setSavedMessage(
+      isSignedIn
+        ? "Seluruh data progress lokal dan cloud berhasil direset."
+        : "Seluruh data progress lokal berhasil direset."
+    );
   };
+
+  const syncLabel = !authEnabled
+    ? "Siap Dihubungkan"
+    : !isSignedIn
+    ? "Mode Tamu (Lokal)"
+    : syncStatus === "syncing" || syncStatus === "loading"
+    ? "Menyinkronkan..."
+    : syncStatus === "offline"
+    ? "Offline"
+    : syncStatus === "error"
+    ? "Gagal Sinkron"
+    : "Cloud Sync Aktif";
 
   return (
     <div className="space-y-6">
+      <Card id="akun-sync" variant="elevated" className="scroll-mt-24">
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {isSignedIn && syncStatus !== "error" && syncStatus !== "offline" ? (
+                <Cloud className="h-5 w-5 text-success" aria-hidden="true" />
+              ) : isSignedIn ? (
+                <CloudOff className="h-5 w-5 text-warning" aria-hidden="true" />
+              ) : (
+                <Cloud className="h-5 w-5 text-accent-600" aria-hidden="true" />
+              )}
+              <CardTitle className="text-lg">
+                Akun &amp; Sinkronisasi Lintas Perangkat
+              </CardTitle>
+            </div>
+            <Badge
+              variant={
+                isSignedIn && syncStatus === "synced"
+                  ? "success"
+                  : isSignedIn &&
+                    (syncStatus === "error" || syncStatus === "offline")
+                  ? "warning"
+                  : "accent"
+              }
+            >
+              {syncLabel}
+            </Badge>
+          </div>
+          <CardDescription>
+            {isSignedIn
+              ? `Terhubung dengan akun email ${userEmail ?? "Anda"}. Progres otomatis disinkronkan antara HP dan laptop.`
+              : "Masuk dengan email (gratis) agar level CEFR, unit selesai, kosakata, dan draf latihan tidak hilang saat berganti perangkat."}
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1 text-xs text-ink-secondary leading-relaxed">
+            {isSignedIn ? (
+              <>
+                <p>
+                  Status:{" "}
+                  <strong className="text-navy-900">{syncLabel}</strong>
+                  {lastSyncedAt && (
+                    <>
+                      {" "}
+                      • Terakhir tersimpan:{" "}
+                      <span className="tabular-nums">
+                        {new Date(lastSyncedAt).toLocaleString("id-ID")}
+                      </span>
+                    </>
+                  )}
+                </p>
+                {syncError && (
+                  <p role="alert" className="text-warning font-medium">
+                    {syncError}
+                  </p>
+                )}
+              </>
+            ) : authEnabled ? (
+              <p>
+                Saat ini Anda belajar dalam <strong>Mode Tamu</strong>. Begitu
+                masuk dengan email, progres lokal Anda akan digabungkan otomatis
+                ke akun cloud.
+              </p>
+            ) : (
+              <p>
+                Modul <strong>Clerk + Neon Postgres</strong> sudah terpasang di
+                kode. Hubungkan integrasi <strong>Clerk</strong> dan{" "}
+                <strong>Neon</strong> di dashboard Vercel Anda agar tombol login
+                email dan sinkronisasi cloud langsung aktif otomatis.
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isSignedIn ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={syncStatus === "syncing" || syncStatus === "loading"}
+                onClick={() => void syncNow()}
+              >
+                {syncStatus === "syncing" || syncStatus === "loading" ? (
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                Sinkronkan Sekarang
+              </Button>
+            ) : authEnabled ? (
+              <>
+                <Link
+                  href="/sign-in"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy-900 px-3.5 text-xs font-semibold text-white hover:bg-navy-800 dark:bg-accent-600 dark:hover:bg-accent-700"
+                >
+                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  Masuk dengan Email
+                </Link>
+                <Link
+                  href="/sign-up"
+                  className="inline-flex h-9 items-center rounded-xl border border-border-strong bg-surface px-3.5 text-xs font-semibold text-navy-900 hover:bg-surface-subtle"
+                >
+                  Daftar Gratis
+                </Link>
+              </>
+            ) : null}
+          </div>
+        </CardContent>
+      </Card>
+
       <Card variant="elevated">
         <CardHeader>
           <div className="flex items-center justify-between gap-2">
@@ -192,7 +342,9 @@ export function SettingsClient() {
               <Settings className="h-5 w-5 text-accent-600" aria-hidden="true" />
               <CardTitle className="text-xl">Pengaturan Belajar</CardTitle>
             </div>
-            <Badge variant="navy">LocalStorage MVP</Badge>
+            <Badge variant={isSignedIn ? "success" : "navy"}>
+              {isSignedIn ? "Cloud Sync Aktif" : "Mode Tamu (Lokal)"}
+            </Badge>
           </div>
           <CardDescription>
             Sesuaikan profil pembelajar, titik awal materi, dan target waktu
@@ -230,8 +382,9 @@ export function SettingsClient() {
               <strong>{state.activities.length} aktivitas</strong>.
             </p>
             <p className="text-xs text-ink-muted">
-              Data disimpan secara lokal di browser ini dan siap dimigrasikan
-              pada fase database cloud berikutnya.
+              {isSignedIn
+                ? "Data tersimpan lokal untuk akses cepat dan otomatis disalin aman ke akun cloud Anda."
+                : "Data disimpan secara lokal di browser ini. Masuk dengan email di atas agar tersinkronisasi lintas perangkat."}
             </p>
           </div>
 
@@ -256,7 +409,11 @@ export function SettingsClient() {
               </Button>
             ) : (
               <div className="flex items-center gap-2">
-                <Button type="button" variant="danger" onClick={handleReset}>
+                <Button
+                  type="button"
+                  variant="danger"
+                  onClick={() => void handleReset()}
+                >
                   Konfirmasi Reset
                 </Button>
                 <Button
