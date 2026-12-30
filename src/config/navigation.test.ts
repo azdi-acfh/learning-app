@@ -51,5 +51,7 @@ describe("navigation hierarchy", () => {
       findNavItemByPath("/placement-test")?.label,
       "Tes Penempatan CEFR"
     );
+    assert.equal(findNavItemByPath("/sign-in")?.label, "Masuk Akun");
+    assert.equal(findNavItemByPath("/sign-up")?.label, "Daftar Akun");
   });
 });

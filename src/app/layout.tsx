@@ -4,6 +4,10 @@ import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { ClerkCloudSyncProvider } from "@/components/auth/ClerkCloudSyncProvider";
 import { AppShell } from "@/components/layout/AppShell";
 import { isClerkPublishableKeyConfigured } from "@/lib/auth/clerkConfig";
+import {
+  LINGOPATH_CLERK_GLOBAL_APPEARANCE,
+  LINGOPATH_CLERK_LOCALIZATION,
+} from "@/lib/auth/clerkTheme";
 import "./globals.css";
 
 const inter = Inter({
@@ -74,6 +78,8 @@ export default function RootLayout({
             signInUrl="/sign-in"
             signUpUrl="/sign-up"
             afterSignOutUrl="/dashboard"
+            localization={LINGOPATH_CLERK_LOCALIZATION}
+            appearance={LINGOPATH_CLERK_GLOBAL_APPEARANCE}
           >
             <ClerkCloudSyncProvider>
               <AppShell>{children}</AppShell>

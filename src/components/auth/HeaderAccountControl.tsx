@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
 import { Cloud, CloudOff, Loader2, LogIn } from "lucide-react";
 import { useCloudSync } from "@/components/auth/CloudSyncContext";
 import { cn } from "@/lib/utils/cn";
 
 export function HeaderAccountControl() {
+  const pathname = usePathname();
   const { authEnabled, isLoaded, isSignedIn, syncStatus, syncError } =
     useCloudSync();
 
@@ -14,8 +16,11 @@ export function HeaderAccountControl() {
     return null;
   }
 
+  const isAuthPage =
+    pathname.startsWith("/sign-in") || pathname.startsWith("/sign-up");
+
   if (!isLoaded) {
-    return (
+    return isAuthPage ? null : (
       <div
         className="h-9 w-9 animate-pulse rounded-xl bg-surface-subtle border border-border"
         aria-hidden="true"
@@ -24,6 +29,7 @@ export function HeaderAccountControl() {
   }
 
   if (!isSignedIn) {
+    if (isAuthPage) return null;
     return (
       <Link
         href="/sign-in"

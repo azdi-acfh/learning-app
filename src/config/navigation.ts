@@ -248,6 +248,24 @@ export function findNavItemByPath(
     };
   }
 
+  if (pathname.startsWith("/sign-in")) {
+    return {
+      label: "Masuk Akun",
+      description:
+        "Masuk dengan email atau Google untuk sinkronisasi progres lintas perangkat.",
+      icon: "settings",
+    };
+  }
+
+  if (pathname.startsWith("/sign-up")) {
+    return {
+      label: "Daftar Akun",
+      description:
+        "Buat akun gratis untuk menyimpan progres belajar Anda di cloud.",
+      icon: "settings",
+    };
+  }
+
   if (pathname.startsWith("/grammar/toefl-simulation")) {
     return PRIMARY_NAVIGATION.find((item) => item.id === "toefl");
   }
