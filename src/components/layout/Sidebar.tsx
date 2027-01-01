@@ -8,7 +8,7 @@ export function Sidebar() {
         <BrandLogo showTagline />
       </div>
 
-      <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-5">
+      <div className="lp-sidebar-scroll flex-1 overflow-y-auto overscroll-contain px-4 py-5">
         <SidebarNavLinks />
       </div>
     </aside>

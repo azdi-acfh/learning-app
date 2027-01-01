@@ -325,6 +325,28 @@
   transform: rotateY(180deg);
 }
 
+.lp-sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--lp-border-strong) transparent;
+}
+
+.lp-sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.lp-sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.lp-sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--lp-border);
+  border-radius: 9999px;
+}
+
+.lp-sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: var(--lp-border-strong);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lp-motion-enter,
   .lp-motion-dialog,

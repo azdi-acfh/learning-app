@@ -38,7 +38,7 @@ export function AppShell({ children }: AppShellProps) {
           <Header />
           <main
             id="main-content"
-            className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 lg:px-8 lg:py-8"
+            className="mx-auto w-full max-w-[1380px] flex-1 px-4 pt-6 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 lg:px-8 lg:py-8"
           >
             <ReturnToLessonBanner />
             <motion.div
